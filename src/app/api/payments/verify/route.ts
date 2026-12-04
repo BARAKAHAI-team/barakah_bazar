@@ -2,10 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { verifyCheckoutSignature } from '@/lib/payments/razorpay';
 import { memoryOrders } from '../../orders/route';
-import { memoryCart } from '../../cart/route';
 import { memoryPayments } from '../create/route';
-import { SEED_PRODUCTS } from '@/lib/catalog/seed-data';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { finalizeOrderConfirmation } from '@/lib/orders/payment-helpers';
 
 const schema = z.object({
   razorpay_order_id: z.string(),
@@ -147,89 +146,15 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Update in Supabase
-    if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
-      try {
-        const supabase = createAdminClient() as any;
-        await supabase
-          .from('orders')
-          .update({
-            payment_status: 'PAID',
-            order_status: 'CONFIRMED',
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', targetOrder.id);
-
-        await supabase
-          .from('payments')
-          .update({
-            razorpay_payment_id,
-            status: 'CAPTURED',
-            updated_at: new Date().toISOString(),
-          })
-          .eq('razorpay_order_id', razorpay_order_id);
-
-        await supabase.from('order_status_history').insert({
-          order_id: targetOrder.id,
-          status: 'CONFIRMED',
-          note: `Payment confirmed via Razorpay (${razorpay_payment_id}).`,
-        });
-
-        if (targetOrder.coupon_code) {
-          const { data: cpn } = await supabase
-            .from('coupons')
-            .select('id, used_count')
-            .eq('code', targetOrder.coupon_code)
-            .maybeSingle();
-          if (cpn) {
-            await supabase
-              .from('coupons')
-              .update({ used_count: (cpn.used_count || 0) + 1 })
-              .eq('id', cpn.id);
-          }
-        }
-
-        await supabase
-          .from('cart_items')
-          .delete()
-          .eq('user_id', session.userId);
-      } catch (err) {
-        console.warn('Supabase update order status error:', err);
-      }
-    }
-
-    // Finalise Order in memory
-    targetOrder.payment_status = 'PAID';
-    targetOrder.order_status = 'CONFIRMED';
-    targetOrder.updated_at = new Date().toISOString();
-    if (!targetOrder.status_history) targetOrder.status_history = [];
-    targetOrder.status_history.push({
-      status: 'CONFIRMED',
-      note: `Payment confirmed via Razorpay ID ${razorpay_payment_id}.`,
-      created_at: new Date().toISOString(),
+    await finalizeOrderConfirmation({
+      order: targetOrder,
+      userId: session.userId,
+      paymentMethod: 'RAZORPAY',
+      paymentStatus: 'PAID',
+      paymentNote: `Payment confirmed via Razorpay (${razorpay_payment_id}).`,
+      razorpayOrderId: razorpay_order_id,
+      razorpayPaymentId: razorpay_payment_id,
     });
-
-    // Reduce stock for order items
-    if (targetOrder.items) {
-      for (const item of targetOrder.items) {
-        for (const prod of SEED_PRODUCTS) {
-          const v = prod.variants.find((variant) => variant.id === item.variantId);
-          if (v) {
-            v.stock = Math.max(0, v.stock - item.qty);
-            break;
-          }
-        }
-      }
-    }
-
-    // Clear purchased variants from user cart in memory
-    memoryCart.delete(session.userId);
-
-    // Update payment record status
-    const payRec = memoryPayments.get(targetOrder.id);
-    if (payRec) {
-      payRec.status = 'CAPTURED';
-    }
 
     return NextResponse.json({
       ok: true,

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { memoryOrders } from '../route';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getShipmentByOrderId } from '@/lib/shipping/shipment-store';
+import { resolveOrderPaymentMethod } from '@/lib/orders/payment-helpers';
 
 function getSessionUser(req: NextRequest) {
   const cookie = req.cookies.get('bz_session');
@@ -80,6 +81,7 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
           coupon_code: dbOrder.coupon_code,
           discount_paise: dbOrder.discount_paise,
           total_paise: dbOrder.total_paise,
+          payment_method: resolveOrderPaymentMethod(dbOrder, paymentRows?.[0] || null),
           payment_status: dbOrder.payment_status,
           order_status: dbOrder.order_status,
           payment: paymentRows?.[0] || null,
@@ -126,6 +128,13 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
     );
   }
 
-  return NextResponse.json({ ok: true, order });
+  return NextResponse.json({
+    ok: true,
+    order: {
+      ...order,
+      payment_method: resolveOrderPaymentMethod(order),
+      shipment: getShipmentByOrderId(order.id),
+    },
+  });
 }
 

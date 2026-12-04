@@ -43,6 +43,7 @@ interface Order {
   discount_paise: number;
   coupon_code?: string | null;
   total_paise: number;
+  payment_method?: 'RAZORPAY' | 'COD';
   payment_status: 'PAID' | 'PENDING' | 'FAILED';
   order_status: 'CONFIRMED' | 'PROCESSING' | 'DELIVERED' | 'PENDING_PAYMENT' | 'CANCELLED';
   created_at: string;
@@ -133,6 +134,29 @@ export default function AdminOrdersPage() {
       }
     } catch (err) {
       console.error('Failed to update status:', err);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const updatePaymentStatus = async (orderId: string, newPaymentStatus: 'PENDING' | 'PAID') => {
+    setUpdatingId(orderId);
+    try {
+      const res = await fetch(`/api/admin/orders/${orderId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ payment_status: newPaymentStatus }),
+      });
+      if (res.ok) {
+        setOrders((prev) =>
+          prev.map((o) => (o.id === orderId ? { ...o, payment_status: newPaymentStatus } : o))
+        );
+        if (selectedOrder && selectedOrder.id === orderId) {
+          setSelectedOrder((prev) => (prev ? { ...prev, payment_status: newPaymentStatus } : null));
+        }
+      }
+    } catch (err) {
+      console.error('Failed to update payment status:', err);
     } finally {
       setUpdatingId(null);
     }
@@ -337,15 +361,26 @@ export default function AdminOrdersPage() {
                       ₹{(order.total_paise / 100).toLocaleString('en-IN')}
                     </td>
                     <td className="py-3.5 px-4">
-                      <span
-                        className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
-                          order.payment_status === 'PAID'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-amber-100 text-amber-800'
-                        }`}
-                      >
-                        {order.payment_status}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
+                            order.payment_status === 'PAID'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {order.payment_status}
+                        </span>
+                        <span
+                          className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold border ${
+                            order.payment_method === 'COD'
+                              ? 'bg-amber-50 text-[#8A641A] border-amber-200'
+                              : 'bg-slate-50 text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          {order.payment_method === 'COD' ? 'COD' : 'PREPAID'}
+                        </span>
+                      </div>
                     </td>
                     <td className="py-3.5 px-4" onClick={(e) => e.stopPropagation()}>
                       <select
@@ -406,19 +441,45 @@ export default function AdminOrdersPage() {
                 <div className="flex items-center gap-2">
                   <span className="text-[#736B5E] font-medium">Current Status:</span>
                   {getStatusBadge(selectedOrder.order_status)}
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[#736B5E] font-medium">Update to:</span>
-                  <select
-                    value={selectedOrder.order_status}
-                    onChange={(e) => updateOrderStatus(selectedOrder.id, e.target.value)}
-                    className="bg-white border border-[#D5CDBD] rounded-md px-2.5 py-1 text-xs font-semibold focus:outline-none"
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                      selectedOrder.payment_method === 'COD'
+                        ? 'bg-amber-50 text-[#8A641A] border-amber-200'
+                        : 'bg-white text-slate-700 border-[#D5CDBD]'
+                    }`}
                   >
-                    <option value="CONFIRMED">Confirmed</option>
-                    <option value="PROCESSING">Processing</option>
-                    <option value="DELIVERED">Delivered</option>
-                    <option value="CANCELLED">Cancelled</option>
-                  </select>
+                    {selectedOrder.payment_method === 'COD' ? 'COD' : 'PREPAID'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[#736B5E] font-medium">Payment:</span>
+                    <select
+                      value={selectedOrder.payment_status}
+                      disabled={updatingId === selectedOrder.id}
+                      onChange={(e) =>
+                        updatePaymentStatus(selectedOrder.id, e.target.value as 'PENDING' | 'PAID')
+                      }
+                      className="bg-white border border-[#D5CDBD] rounded-md px-2 py-1 text-xs font-semibold focus:outline-none"
+                    >
+                      <option value="PENDING">Pending</option>
+                      <option value="PAID">Paid</option>
+                    </select>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[#736B5E] font-medium">Status:</span>
+                    <select
+                      value={selectedOrder.order_status}
+                      disabled={updatingId === selectedOrder.id}
+                      onChange={(e) => updateOrderStatus(selectedOrder.id, e.target.value)}
+                      className="bg-white border border-[#D5CDBD] rounded-md px-2.5 py-1 text-xs font-semibold focus:outline-none"
+                    >
+                      <option value="CONFIRMED">Confirmed</option>
+                      <option value="PROCESSING">Processing</option>
+                      <option value="DELIVERED">Delivered</option>
+                      <option value="CANCELLED">Cancelled</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 

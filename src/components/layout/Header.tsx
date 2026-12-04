@@ -265,8 +265,12 @@ export const Header: React.FC = () => {
     fetch('/api/me')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data?.user) {
-          clientStore.setAuth(true, data.user.name);
+        const userObj = data?.profile || data?.user;
+        if (userObj) {
+          clientStore.setAuth(true, userObj.name || userObj.phone || null);
+          if (typeof document !== 'undefined' && !document.cookie.includes('bz_auth=1')) {
+            document.cookie = 'bz_auth=1; path=/; max-age=2592000; SameSite=Lax';
+          }
           fetch('/api/cart')
             .then((r) => (r.ok ? r.json() : null))
             .then((cData) => {
@@ -282,6 +286,9 @@ export const Header: React.FC = () => {
             .catch(() => null);
         } else {
           clientStore.setAuth(false);
+          if (typeof document !== 'undefined' && document.cookie.includes('bz_auth=1')) {
+            document.cookie = 'bz_auth=; path=/; max-age=0; SameSite=Lax';
+          }
         }
       })
       .catch(() => null);

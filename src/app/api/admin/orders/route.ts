@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getShipmentByOrderId } from '@/lib/shipping/shipment-store';
+import { fetchOrderPaymentMap, resolveOrderPaymentMethod } from '@/lib/orders/payment-helpers';
 
 // In-memory fallback orders if Supabase is initializing or offline
 export let inMemoryOrders: any[] = [
@@ -143,8 +144,12 @@ export async function GET(req: NextRequest) {
             (profilesData || []).forEach((p: any) => profileMap.set(p.id, p));
           }
 
+          const orderIds = dbOrders.map((o: any) => o.id).filter(Boolean);
+          const paymentMap = await fetchOrderPaymentMap(supabase, orderIds);
+
           const formatted = dbOrders.map((o: any) => {
             const prof = profileMap.get(o.user_id);
+            const paymentInfo = paymentMap.get(o.id);
             return {
               id: o.id,
               order_number: o.order_number,
@@ -156,6 +161,7 @@ export async function GET(req: NextRequest) {
               discount_paise: o.discount_paise || 0,
               coupon_code: o.coupon_code,
               total_paise: o.total_paise,
+              payment_method: resolveOrderPaymentMethod(o, paymentInfo),
               payment_status: o.payment_status,
               order_status: o.order_status,
               created_at: o.created_at,
@@ -205,7 +211,11 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      orders: result.map((o) => ({ ...o, shipment: getShipmentByOrderId(o.id) })),
+      orders: result.map((o) => ({
+        ...o,
+        payment_method: resolveOrderPaymentMethod(o),
+        shipment: getShipmentByOrderId(o.id),
+      })),
       count: result.length,
     });
   } catch (err: any) {

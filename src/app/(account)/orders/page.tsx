@@ -23,6 +23,8 @@ export default function OrdersPage() {
   const getStatusBadge = (status: string) => {
     if (status === 'DELIVERED') return <Badge variant="success">Delivered</Badge>;
     if (status === 'CONFIRMED') return <Badge variant="neutral">Confirmed</Badge>;
+    if (status === 'PROCESSING') return <Badge variant="neutral">Processing</Badge>;
+    if (status === 'CANCELLED') return <Badge variant="danger">Cancelled</Badge>;
     return <Badge variant="danger">Payment Pending</Badge>;
   };
 
@@ -67,6 +69,9 @@ export default function OrdersPage() {
                     {ord.order_number}
                   </span>
                   {getStatusBadge(ord.order_status)}
+                  {ord.payment_method === 'COD' && (
+                    <Badge variant="neutral">COD</Badge>
+                  )}
                 </div>
                 <span className="text-xs text-[var(--ink-muted)] block">
                   Placed on {new Date(ord.created_at).toLocaleDateString('en-IN', {

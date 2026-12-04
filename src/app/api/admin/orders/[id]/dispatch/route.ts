@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { inMemoryOrders } from '../../route';
 import { createShadowfaxShipment } from '@/lib/shipping/shadowfax';
 import { getShipmentByOrderId } from '@/lib/shipping/shipment-store';
+import { resolveOrderPaymentMethod } from '@/lib/orders/payment-helpers';
 
 export async function POST(
   _req: NextRequest,
@@ -29,8 +30,16 @@ export async function POST(
           .maybeSingle();
 
         if (!error && data) {
+          const { data: paymentRows } = await supabase
+            .from('payments')
+            .select('method, razorpay_order_id')
+            .eq('order_id', data.id)
+            .order('created_at', { ascending: false })
+            .limit(1);
+
           order = {
             ...data,
+            payment_method: resolveOrderPaymentMethod(data, paymentRows?.[0] || null),
             items: data.order_items || [],
           };
         }

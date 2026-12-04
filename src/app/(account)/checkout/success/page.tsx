@@ -34,6 +34,8 @@ function SuccessContent() {
     }
   }, [orderNumber]);
 
+  const isCod = order?.payment_method === 'COD' || order?.payment?.method === 'COD';
+
   return (
     <div className="max-w-[700px] mx-auto px-4 sm:px-6 py-12 sm:py-20 text-center">
       <div className="p-8 sm:p-12 border border-[var(--line)] bg-[var(--surface)] rounded-[2px] space-y-6">
@@ -43,7 +45,7 @@ function SuccessContent() {
 
         <div>
           <span className="text-xs uppercase tracking-widest font-semibold text-[var(--success)] block mb-1">
-            Payment Confirmed
+            {isCod ? 'Order Confirmed • Cash on Delivery' : 'Payment Confirmed'}
           </span>
           <h1 className="font-serif text-3xl sm:text-4xl text-[var(--ink)] m-0">
             Thank you for your order
@@ -56,7 +58,7 @@ function SuccessContent() {
         {order && (
           <div className="text-left border-y border-[var(--line)] py-5 my-6 space-y-3 text-xs">
             <div className="flex justify-between items-center text-sm font-semibold">
-              <span>Total Paid</span>
+              <span>{isCod ? 'Payable on Delivery (COD)' : 'Total Paid'}</span>
               <span className="tabular-nums">{formatINR(order.total_paise)}</span>
             </div>
 
