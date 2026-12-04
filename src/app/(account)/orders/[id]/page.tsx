@@ -278,7 +278,18 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
           </div>
           <div className="pt-2 text-[11px] text-[var(--ink-muted)] space-y-1">
             <div>
-              Payment Status: <strong className="uppercase">{order.payment_status}</strong>
+              Payment Method:{' '}
+              <strong className="uppercase text-[var(--ink)]">
+                {order.payment_method === 'COD' ? 'Cash on Delivery (COD)' : 'Online (Razorpay)'}
+              </strong>
+            </div>
+            <div>
+              Payment Status:{' '}
+              <strong className="uppercase">
+                {order.payment_method === 'COD' && order.payment_status === 'PENDING'
+                  ? 'PAY ON DELIVERY (PENDING)'
+                  : order.payment_status}
+              </strong>
             </div>
             {order.payment?.razorpay_payment_id && (
               <div>

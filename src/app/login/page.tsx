@@ -33,7 +33,7 @@ function LoginForm() {
       .then((data) => {
         if (data?.isAdmin || data?.role === 'admin' || data?.profile?.isAdmin || data?.profile?.role === 'admin') {
           window.location.replace(nextUrl && nextUrl !== '/' ? nextUrl : '/admin');
-        } else if (data?.user) {
+        } else if (data?.profile || data?.user) {
           window.location.replace(nextUrl || '/');
         }
       })

@@ -77,7 +77,7 @@ function ProfileCompletionForm() {
           }
         }
 
-        router.push(nextUrl);
+        window.location.assign(nextUrl || '/');
       }
     } catch {
       setError('Network error. Please try again.');

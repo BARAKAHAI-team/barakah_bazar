@@ -15,6 +15,7 @@ import { Swatch } from '@/components/ui/Swatch';
 import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/Toast';
 import { clientStore } from '@/lib/store';
+import { isUserLoggedIn, redirectToLogin, clearClientAuthHint } from '@/lib/auth/require-login';
 import { SITE_CONFIG } from '@/lib/config/site';
 
 export interface ProductDetailClientProps {
@@ -108,17 +109,17 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
   const handleAddToCart = async () => {
     if (isSoldOut) return;
 
-    if (!clientStore.isLoggedIn) {
-      sessionStorage.setItem(
-        'bz_pending_action',
-        JSON.stringify({
+    if (!isUserLoggedIn()) {
+      redirectToLogin(
+        {
           type: 'cart',
           variantId: selectedVariant.id,
           qty: quantity,
-        })
+        },
+        `/${product.category_slug}/${product.slug}`,
+        toast,
+        'Please log in to add items to your cart.'
       );
-      toast('Please log in to add items to your cart.', 'info');
-      window.location.href = `/login?next=/${product.category_slug}/${product.slug}`;
       return;
     }
 
@@ -135,16 +136,18 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
 
       if (!res.ok) {
         if (res.status === 401) {
-          sessionStorage.setItem(
-            'bz_pending_action',
-            JSON.stringify({
+          clearClientAuthHint();
+          clientStore.setAuth(false);
+          redirectToLogin(
+            {
               type: 'cart',
               variantId: selectedVariant.id,
               qty: quantity,
-            })
+            },
+            `/${product.category_slug}/${product.slug}`,
+            toast,
+            'Please log in to add items to your cart.'
           );
-          toast('Please log in to add items to your cart.', 'info');
-          window.location.href = `/login?next=/${product.category_slug}/${product.slug}`;
           return;
         }
         const err = await res.json().catch(() => null);
@@ -164,22 +167,33 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
   };
 
   const handleWishlist = async () => {
-    if (!clientStore.isLoggedIn) {
-      sessionStorage.setItem(
-        'bz_pending_action',
-        JSON.stringify({ type: 'wishlist', productId: product.id })
+    if (!isUserLoggedIn()) {
+      redirectToLogin(
+        { type: 'wishlist', productId: product.id },
+        `/${product.category_slug}/${product.slug}`,
+        toast,
+        'Please log in to save items to your wishlist.'
       );
-      toast('Please log in to save items to your wishlist.', 'info');
-      window.location.href = `/login?next=/${product.category_slug}/${product.slug}`;
       return;
     }
 
     try {
-      await fetch('/api/wishlist', {
+      const res = await fetch('/api/wishlist', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ productId: product.id }),
       });
+      if (res.status === 401) {
+        clearClientAuthHint();
+        clientStore.setAuth(false);
+        redirectToLogin(
+          { type: 'wishlist', productId: product.id },
+          `/${product.category_slug}/${product.slug}`,
+          toast,
+          'Please log in to save items to your wishlist.'
+        );
+        return;
+      }
       clientStore.setWishlistCount(clientStore.wishlistCount + 1);
       toast('Added to wishlist', 'success');
     } catch {

@@ -4,6 +4,13 @@ import { memoryCart } from '../cart/route';
 import { memoryAddresses } from '../addresses/route';
 import { SEED_PRODUCTS } from '@/lib/catalog/seed-data';
 import { createAdminClient } from '@/lib/supabase/admin';
+import {
+  fetchOrderPaymentMap,
+  finalizeOrderConfirmation,
+  OrderPaymentMethod,
+  resolveOrderPaymentMethod,
+} from '@/lib/orders/payment-helpers';
+import { checkShadowfaxServiceability } from '@/lib/shipping/shadowfax';
 
 export interface MemoryOrder {
   id: string;
@@ -16,6 +23,7 @@ export interface MemoryOrder {
   coupon_code?: string | null;
   discount_paise: number;
   total_paise: number;
+  payment_method?: OrderPaymentMethod;
   payment_status: 'PENDING' | 'PAID';
   order_status: 'PENDING_PAYMENT' | 'CONFIRMED' | 'DELIVERED';
   items: any[];
@@ -30,6 +38,7 @@ let orderSeq = 1;
 const createOrderSchema = z.object({
   addressId: z.string(),
   email: z.string().email().optional().or(z.literal('')),
+  paymentMethod: z.enum(['RAZORPAY', 'COD']).optional().default('RAZORPAY'),
 });
 
 function getSessionUser(req: NextRequest) {
@@ -65,6 +74,10 @@ export async function GET(req: NextRequest) {
         .order('created_at', { ascending: false });
 
       if (!error && data) {
+        const paymentMap = await fetchOrderPaymentMap(
+          supabase,
+          data.map((o: any) => o.id)
+        );
         const formatted = data.map((o: any) => ({
           id: o.id,
           order_number: o.order_number,
@@ -76,6 +89,7 @@ export async function GET(req: NextRequest) {
           coupon_code: o.coupon_code,
           discount_paise: o.discount_paise,
           total_paise: o.total_paise,
+          payment_method: resolveOrderPaymentMethod(o, paymentMap.get(o.id)),
           payment_status: o.payment_status,
           order_status: o.order_status,
           items: (o.order_items || []).map((it: any) => ({
@@ -106,7 +120,10 @@ export async function GET(req: NextRequest) {
     console.warn('Supabase orders fetch error, using memory:', err);
   }
 
-  const orders = memoryOrders.get(session.userId) || [];
+  const orders = (memoryOrders.get(session.userId) || []).map((o) => ({
+    ...o,
+    payment_method: resolveOrderPaymentMethod(o),
+  }));
   return NextResponse.json({ ok: true, orders });
 }
 
@@ -259,6 +276,27 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const isCod = parsed.data.paymentMethod === 'COD';
+    if (isCod) {
+      const serviceability = await checkShadowfaxServiceability(chosenAddress.pincode);
+      if (!serviceability.serviceable || !serviceability.cod) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: {
+              code: 'COD_NOT_AVAILABLE',
+              message: serviceability.serviceable
+                ? `Cash on Delivery is not available for pincode ${chosenAddress.pincode}.`
+                : serviceability.message,
+            },
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    const initialOrderStatus = isCod ? 'CONFIRMED' : 'PENDING_PAYMENT';
+
     const addressSnapshot = {
       name: chosenAddress.name,
       phone: chosenAddress.phone,
@@ -288,7 +326,7 @@ export async function POST(req: NextRequest) {
             discount_paise: 0,
             total_paise: subtotalPaise,
             payment_status: 'PENDING',
-            order_status: 'PENDING_PAYMENT',
+            order_status: initialOrderStatus,
           })
           .select()
           .single();
@@ -312,12 +350,26 @@ export async function POST(req: NextRequest) {
             console.error('Failed to insert order items into Supabase:', itemErr);
           }
 
+          const orderWithItems = {
+            ...createdOrder,
+            payment_method: parsed.data.paymentMethod,
+            items: hydratedLines,
+          };
+
+          if (isCod) {
+            await finalizeOrderConfirmation({
+              order: orderWithItems,
+              userId: session.userId,
+              paymentMethod: 'COD',
+              paymentStatus: 'PENDING',
+              paymentNote: 'Order confirmed via Cash on Delivery (COD). Payment to be collected on delivery.',
+              skipOrderUpdateInSupabase: true,
+            });
+          }
+
           return NextResponse.json({
             ok: true,
-            order: {
-              ...createdOrder,
-              items: hydratedLines,
-            },
+            order: orderWithItems,
           });
         }
       }
@@ -339,16 +391,19 @@ export async function POST(req: NextRequest) {
       subtotal_paise: subtotalPaise,
       discount_paise: 0,
       total_paise: subtotalPaise,
+      payment_method: parsed.data.paymentMethod,
       payment_status: 'PENDING',
-      order_status: 'PENDING_PAYMENT',
+      order_status: initialOrderStatus,
       items: hydratedLines,
-      status_history: [
-        {
-          status: 'PENDING_PAYMENT',
-          note: 'Order created, awaiting payment authorization.',
-          created_at: new Date().toISOString(),
-        },
-      ],
+      status_history: isCod
+        ? []
+        : [
+            {
+              status: 'PENDING_PAYMENT',
+              note: 'Order created, awaiting payment authorization.',
+              created_at: new Date().toISOString(),
+            },
+          ],
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };
@@ -356,6 +411,17 @@ export async function POST(req: NextRequest) {
     const userOrders = memoryOrders.get(session.userId) || [];
     userOrders.unshift(newOrder);
     memoryOrders.set(session.userId, userOrders);
+
+    if (isCod) {
+      await finalizeOrderConfirmation({
+        order: newOrder,
+        userId: session.userId,
+        paymentMethod: 'COD',
+        paymentStatus: 'PENDING',
+        paymentNote: 'Order confirmed via Cash on Delivery (COD). Payment to be collected on delivery.',
+        skipOrderUpdateInSupabase: true,
+      });
+    }
 
     return NextResponse.json({
       ok: true,

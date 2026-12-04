@@ -4,6 +4,9 @@ export interface DispatchOrderInput {
   id: string;
   order_number: string;
   total_paise: number;
+  payment_method?: string | null;
+  payment_status?: string | null;
+  payment?: { method?: string | null } | null;
   notify_phone: string;
   notify_email?: string | null;
   address_snapshot: {
@@ -35,6 +38,9 @@ export async function createShadowfaxShipment(order: DispatchOrderInput): Promis
   const baseUrl = (process.env.SHADOWFAX_BASE_URL || 'https://dale.shadowfax.in/api/v3').replace(/\/$/, '');
   const now = new Date().toISOString();
   const addr = order.address_snapshot || {};
+  const isCod =
+    String(order.payment_method || order.payment?.method || '').toUpperCase() === 'COD';
+  const orderValueRupees = Math.round((order.total_paise || 0) / 100);
 
   if (apiKey && !apiKey.includes('placeholder')) {
     try {
@@ -42,9 +48,9 @@ export async function createShadowfaxShipment(order: DispatchOrderInput): Promis
         client_order_id: order.order_number,
         order_details: {
           order_id: order.order_number,
-          order_value: Math.round((order.total_paise || 0) / 100),
-          payment_mode: 'PREPAID',
-          cod_amount: 0,
+          order_value: orderValueRupees,
+          payment_mode: isCod ? 'COD' : 'PREPAID',
+          cod_amount: isCod ? orderValueRupees : 0,
           total_items: (order.items || []).reduce((acc, it) => acc + (it.qty || it.quantity || 1), 0) || 1,
         },
         customer_details: {
@@ -232,7 +238,7 @@ export async function checkShadowfaxServiceability(pincode: string): Promise<Ser
     pincode: clean,
     serviceable: true,
     prepaid: true,
-    cod: false,
+    cod: true,
     estimatedDays,
     mode: 'SANDBOX',
     message: `Delivery available via Shadowfax Express (${estimatedDays} business days).`,

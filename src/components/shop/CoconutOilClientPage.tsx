@@ -183,13 +183,13 @@ export const CoconutOilClientPage: React.FC<CoconutOilClientPageProps> = ({ init
     e.preventDefault();
     e.stopPropagation();
 
-    if (!clientStore.isLoggedIn) {
-      sessionStorage.setItem(
-        'bz_pending_action',
-        JSON.stringify({ type: 'wishlist', productId: product.id })
+    if (!isUserLoggedIn()) {
+      redirectToLogin(
+        { type: 'wishlist', productId: product.id },
+        `/${product.category_slug}/${product.slug}`,
+        toast,
+        'Please log in to save items to your wishlist.'
       );
-      toast('Please log in to save items to your wishlist.', 'info');
-      window.location.href = `/login?next=/${product.category_slug}/${product.slug}`;
       return;
     }
 

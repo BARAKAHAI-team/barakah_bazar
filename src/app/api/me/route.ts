@@ -45,15 +45,17 @@ export async function GET(req: NextRequest) {
         .single();
 
       if (data && !error) {
+        const profilePayload = {
+          ...data,
+          isAdmin,
+          role,
+        };
         return NextResponse.json({
           ok: true,
           isAdmin,
           role,
-          profile: {
-            ...data,
-            isAdmin,
-            role,
-          },
+          user: profilePayload,
+          profile: profilePayload,
         });
       }
     }
@@ -62,19 +64,21 @@ export async function GET(req: NextRequest) {
   }
 
   const mem = memoryProfiles.get(session.phone);
+  const fallbackProfile = {
+    id: session.userId,
+    phone: session.phone,
+    name: session.name || mem?.name || null,
+    email: session.email || mem?.email || null,
+    profile_completed: session.profileCompleted || mem?.profile_completed || false,
+    isAdmin,
+    role,
+  };
   return NextResponse.json({
     ok: true,
     isAdmin,
     role,
-    profile: {
-      id: session.userId,
-      phone: session.phone,
-      name: session.name || mem?.name || null,
-      email: session.email || mem?.email || null,
-      profile_completed: session.profileCompleted || mem?.profile_completed || false,
-      isAdmin,
-      role,
-    },
+    user: fallbackProfile,
+    profile: fallbackProfile,
   });
 }
 

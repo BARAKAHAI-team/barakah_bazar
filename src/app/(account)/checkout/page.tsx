@@ -47,6 +47,7 @@ export default function CheckoutPage() {
 
   // Active Order & Coupon
   const [createdOrder, setCreatedOrder] = useState<any>(null);
+  const [paymentMethod, setPaymentMethod] = useState<'RAZORPAY' | 'COD'>('RAZORPAY');
   const [couponCode, setCouponCode] = useState('');
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponError, setCouponError] = useState<string | null>(null);
@@ -93,6 +94,12 @@ export default function CheckoutPage() {
       cancelled = true;
     };
   }, [activePincode]);
+
+  useEffect(() => {
+    if (serviceability && (!serviceability.serviceable || !serviceability.cod)) {
+      setPaymentMethod((prev) => (prev === 'COD' ? 'RAZORPAY' : prev));
+    }
+  }, [serviceability]);
 
   useEffect(() => {
     const init = async () => {
@@ -274,7 +281,75 @@ export default function CheckoutPage() {
     }
   };
 
+  const handlePlaceCodOrder = async () => {
+    if (!selectedAddressId) {
+      toast('Please select or add a delivery address.', 'error');
+      return;
+    }
+
+    if (serviceability && (!serviceability.serviceable || !serviceability.cod)) {
+      toast(
+        serviceability.serviceable
+          ? 'Cash on Delivery is not available for this pincode.'
+          : serviceability.message,
+        'error'
+      );
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      if (createdOrder) {
+        const codRes = await fetch(`/api/orders/${createdOrder.id}/cod`, {
+          method: 'POST',
+        });
+        const codData = await codRes.json();
+        if (!codRes.ok) {
+          toast(codData.error?.message || 'Failed to place COD order', 'error');
+          setSubmitting(false);
+          return;
+        }
+        router.push(`/checkout/success?order=${codData.orderNumber || createdOrder.order_number}`);
+        return;
+      }
+
+      const res = await fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          addressId: selectedAddressId,
+          email: email.trim(),
+          paymentMethod: 'COD',
+        }),
+      });
+      const data = await res.json();
+      if (res.status === 409) {
+        toast('Stock shortage detected. Please update your cart.', 'error');
+        router.push('/cart');
+        return;
+      }
+      if (!res.ok) {
+        toast(data.error?.message || 'Failed to place COD order', 'error');
+        setSubmitting(false);
+        return;
+      }
+      router.push(`/checkout/success?order=${data.order.order_number}`);
+    } catch (err: any) {
+      toast(err.message || 'Failed to place COD order', 'error');
+      setSubmitting(false);
+    }
+  };
+
   const handleProceedToPayment = async () => {
+    if (!selectedAddressId) {
+      toast('Please select or add a delivery address.', 'error');
+      return;
+    }
+    if (serviceability && !serviceability.serviceable) {
+      toast(serviceability.message, 'error');
+      return;
+    }
+
     let orderToPay = createdOrder;
     if (!orderToPay) {
       setSubmitting(true);
@@ -428,7 +503,12 @@ export default function CheckoutPage() {
                       name="selectedAddress"
                       value={a.id}
                       checked={selectedAddressId === a.id}
-                      onChange={() => setSelectedAddressId(a.id)}
+                      onChange={() => {
+                        if (a.id !== selectedAddressId) {
+                          setSelectedAddressId(a.id);
+                          setCreatedOrder(null);
+                        }
+                      }}
                       className="sr-only"
                     />
                     <span className="font-semibold text-sm block">{a.name}</span>
@@ -700,31 +780,110 @@ export default function CheckoutPage() {
           </div>
 
           <p className="text-xs text-[var(--ink-muted)] m-0">
-            Pay safely via Razorpay with your preferred payment method:
+            Choose how you would like to pay for your order:
           </p>
 
-          <div className="flex flex-wrap items-center gap-2 py-2">
-            <span className="px-3 py-1.5 bg-[var(--surface-subtle)] border border-[var(--line)] rounded-[2px] text-xs font-medium text-[var(--ink)]">
-              UPI (GPay / PhonePe / Paytm)
-            </span>
-            <span className="px-3 py-1.5 bg-[var(--surface-subtle)] border border-[var(--line)] rounded-[2px] text-xs font-medium text-[var(--ink)]">
-              Credit / Debit Cards
-            </span>
-            <span className="px-3 py-1.5 bg-[var(--surface-subtle)] border border-[var(--line)] rounded-[2px] text-xs font-medium text-[var(--ink)]">
-              NetBanking (50+ Banks)
-            </span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            {/* Online Payment (Razorpay) */}
+            <label
+              className={`p-4 border rounded-[2px] block cursor-pointer transition-colors ${
+                paymentMethod === 'RAZORPAY'
+                  ? 'border-[var(--ink)] bg-[var(--bg)]'
+                  : 'border-[var(--line)] hover:border-[var(--ink-muted)]'
+              }`}
+            >
+              <input
+                type="radio"
+                name="paymentMethod"
+                value="RAZORPAY"
+                checked={paymentMethod === 'RAZORPAY'}
+                onChange={() => setPaymentMethod('RAZORPAY')}
+                className="sr-only"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-sm text-[var(--ink)]">
+                  Pay Online (Razorpay)
+                </span>
+                <span className="text-[10px] font-semibold px-2 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-[2px]">
+                  Instant
+                </span>
+              </div>
+              <span className="text-xs text-[var(--ink-muted)] block mt-1.5">
+                UPI QR / Apps, Credit &amp; Debit Cards, NetBanking, Wallets
+              </span>
+            </label>
+
+            {/* Cash on Delivery (COD) */}
+            {(() => {
+              const codDisabled = Boolean(
+                serviceability && (!serviceability.serviceable || !serviceability.cod)
+              );
+              return (
+                <label
+                  className={`p-4 border rounded-[2px] block transition-colors ${
+                    codDisabled
+                      ? 'border-[var(--line)] bg-[var(--surface-subtle)] opacity-60 cursor-not-allowed'
+                      : paymentMethod === 'COD'
+                      ? 'border-[var(--ink)] bg-[var(--bg)] cursor-pointer'
+                      : 'border-[var(--line)] hover:border-[var(--ink-muted)] cursor-pointer'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value="COD"
+                    disabled={codDisabled}
+                    checked={paymentMethod === 'COD'}
+                    onChange={() => !codDisabled && setPaymentMethod('COD')}
+                    className="sr-only"
+                  />
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-sm text-[var(--ink)]">
+                      Cash on Delivery (COD)
+                    </span>
+                    <span
+                      className={`text-[10px] font-semibold px-2 py-0.5 border rounded-[2px] ${
+                        codDisabled
+                          ? 'bg-rose-50 text-rose-800 border-rose-200'
+                          : 'bg-amber-50 text-amber-900 border-amber-200'
+                      }`}
+                    >
+                      {codDisabled ? 'Unavailable' : 'Pay at Doorstep'}
+                    </span>
+                  </div>
+                  <span className="text-xs text-[var(--ink-muted)] block mt-1.5">
+                    {codDisabled
+                      ? `Not serviceable for COD at pincode ${activePincode}`
+                      : 'Pay in cash or UPI when your order arrives.'}
+                  </span>
+                </label>
+              );
+            })()}
           </div>
 
-          <Button
-            type="button"
-            variant="primary"
-            size="lg"
-            loading={submitting}
-            onClick={handleProceedToPayment}
-            className="w-full sm:w-auto px-10 bg-[var(--ink)] hover:bg-black rounded-[2px] font-medium uppercase tracking-wider text-[var(--bg)] cursor-pointer"
-          >
-            Pay {formatINR(currentTotal)} via Razorpay
-          </Button>
+          {paymentMethod === 'RAZORPAY' ? (
+            <Button
+              type="button"
+              variant="primary"
+              size="lg"
+              loading={submitting}
+              onClick={handleProceedToPayment}
+              className="w-full sm:w-auto px-10 bg-[var(--ink)] hover:bg-black rounded-[2px] font-medium uppercase tracking-wider text-[var(--bg)] cursor-pointer"
+            >
+              Pay {formatINR(currentTotal)} via Razorpay
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="primary"
+              size="lg"
+              loading={submitting}
+              onClick={handlePlaceCodOrder}
+              className="w-full sm:w-auto px-10 bg-[var(--ink)] hover:bg-black rounded-[2px] font-medium uppercase tracking-wider text-[var(--bg)] cursor-pointer"
+            >
+              Place COD Order &bull; {formatINR(currentTotal)}
+            </Button>
+          )}
         </section>
       </div>
     </div>

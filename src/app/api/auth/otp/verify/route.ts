@@ -213,12 +213,25 @@ export async function POST(req: NextRequest) {
       isAdmin,
     });
 
+    const isSecure =
+      req.nextUrl.protocol === 'https:' ||
+      req.headers.get('x-forwarded-proto') === 'https';
+
     response.cookies.set('bz_session', sessionPayload, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: isSecure,
       sameSite: 'lax',
       path: '/',
       maxAge: 60 * 60 * 24 * 30, // 30 days
+    });
+
+    // Non-sensitive client indicator cookie so client guards know a session exists before /api/me finishes
+    response.cookies.set('bz_auth', '1', {
+      httpOnly: false,
+      secure: isSecure,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 60 * 60 * 24 * 30,
     });
 
     return response;
