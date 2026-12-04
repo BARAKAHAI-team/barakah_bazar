@@ -13,28 +13,36 @@ export class ConsoleOtpSender implements OtpSender {
 export class SmsOtpSender implements OtpSender {
   async send(phone: string, otp: string): Promise<void> {
     const authKey = process.env.MSG91_AUTH_KEY;
-    const templateId = process.env.MSG91_TEMPLATE_ID;
+    const dltTeId = process.env.MSG91_DLT_TE_ID || process.env.MSG91_TEMPLATE_ID;
+    const senderId = process.env.MSG91_SENDER_ID || 'BARAKA';
 
-    if (!authKey || !templateId) {
+    if (!authKey || !dltTeId) {
       throw new Error(
-        'MSG91 configuration missing: MSG91_AUTH_KEY and MSG91_TEMPLATE_ID must be set in environment variables.'
+        'MSG91 configuration missing: MSG91_AUTH_KEY and MSG91_DLT_TE_ID (or MSG91_TEMPLATE_ID) must be set in environment variables.'
       );
     }
 
-    // Ensure phone has country code without '+' for MSG91 (e.g. 917975962858)
-    const formattedPhone = phone.replace(/^\+/, '');
+    // 10-digit Indian mobile number without +91 prefix for MSG91 v2 sendsms
+    const mobile10 = phone.replace(/^\+?91/, '').replace(/\D/g, '');
 
-    const url = new URL('https://control.msg91.com/api/v5/otp');
-    url.searchParams.append('template_id', templateId);
-    url.searchParams.append('mobile', formattedPhone);
-    url.searchParams.append('authkey', authKey);
-    url.searchParams.append('otp', otp);
-
-    const res = await fetch(url.toString(), {
+    const res = await fetch('https://api.msg91.com/api/v2/sendsms', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        authkey: authKey,
       },
+      body: JSON.stringify({
+        sender: senderId,
+        route: '4',
+        country: '91',
+        DLT_TE_ID: dltTeId,
+        sms: [
+          {
+            message: `Dear Customer, Your verification OTP for Barakah Bazaar is ${otp}. This OTP is valid for 5 minutes. Do not share it with anyone. Visit https://www.barakahbazaar.in/ - BARAKAH AI`,
+            to: [mobile10],
+          },
+        ],
+      }),
     });
 
     const data = await res.json().catch(() => null);

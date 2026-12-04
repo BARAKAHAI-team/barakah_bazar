@@ -27,16 +27,18 @@ function LoginForm() {
   const digitInputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
   useEffect(() => {
-    // If already logged in as admin, redirect to /admin directly
+    // If already logged in, redirect to nextUrl (or /admin for admins, /account for customers)
     fetch('/api/me')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.isAdmin || data?.role === 'admin' || data?.profile?.isAdmin || data?.profile?.role === 'admin') {
-          router.replace(nextUrl && nextUrl !== '/' ? nextUrl : '/admin');
+          window.location.replace(nextUrl && nextUrl !== '/' ? nextUrl : '/admin');
+        } else if (data?.user) {
+          window.location.replace(nextUrl || '/');
         }
       })
       .catch(() => {});
-  }, [router, nextUrl]);
+  }, [nextUrl]);
 
   useEffect(() => {
     let timer: NodeJS.Timeout;
@@ -165,13 +167,13 @@ function LoginForm() {
         // If user is admin, immediately open /admin control center (or specific admin nextUrl)
         if (data.isAdmin || data.role === 'admin') {
           const destination = nextUrl && nextUrl !== '/' ? nextUrl : '/admin';
-          router.push(destination);
+          window.location.assign(destination);
           return;
         }
 
         // Check if new profile
         if (!data.profileCompleted) {
-          router.push(`/login/profile?next=${encodeURIComponent(nextUrl)}`);
+          window.location.assign(`/login/profile?next=${encodeURIComponent(nextUrl)}`);
         } else {
           // Replay pending action if any
           const pending = sessionStorage.getItem('bz_pending_action');
@@ -198,7 +200,7 @@ function LoginForm() {
               // ignore
             }
           }
-          router.push(nextUrl);
+          window.location.assign(nextUrl || '/');
         }
       }
     } catch {

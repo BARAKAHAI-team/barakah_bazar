@@ -31,16 +31,39 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const record = memoryOtpStore.get(normalizedPhone);
-    if (!record) {
+    // 1. Check Supabase otp_requests first (works across serverless & Turbopack chunks)
+    let dbOtpRecord: any = null;
+    if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
+      try {
+        const supabaseAdmin = createAdminClient() as any;
+        const { data } = await supabaseAdmin
+          .from('otp_requests')
+          .select('*')
+          .eq('phone', normalizedPhone)
+          .is('consumed_at', null)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (data) dbOtpRecord = data;
+      } catch (err) {
+        console.warn('Supabase otp_requests lookup fallback:', err);
+      }
+    }
+
+    const memRecord = memoryOtpStore.get(normalizedPhone);
+    if (!dbOtpRecord && !memRecord) {
       return NextResponse.json(
         { ok: false, error: { code: 'OTP_NOT_FOUND', message: 'No OTP request found. Please request a new OTP.' } },
         { status: 404 }
       );
     }
 
+    const expiresAtMs = dbOtpRecord ? new Date(dbOtpRecord.expires_at).getTime() : memRecord!.expiresAt;
+    const attemptsCount = dbOtpRecord ? dbOtpRecord.attempts : memRecord!.attempts;
+    const storedHash = dbOtpRecord ? dbOtpRecord.otp_hash : memRecord!.hash;
+
     // Check expiry
-    if (Date.now() > record.expiresAt) {
+    if (Date.now() > expiresAtMs) {
       memoryOtpStore.delete(normalizedPhone);
       return NextResponse.json(
         { ok: false, error: { code: 'OTP_EXPIRED', message: 'This OTP has expired. Please request a new one.' } },
@@ -49,7 +72,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Check attempts
-    if (record.attempts >= 5) {
+    if (attemptsCount >= 5) {
       memoryOtpStore.delete(normalizedPhone);
       return NextResponse.json(
         { ok: false, error: { code: 'MAX_ATTEMPTS', message: 'Too many incorrect attempts. This code is locked.' } },
@@ -58,10 +81,19 @@ export async function POST(req: NextRequest) {
     }
 
     const secret = process.env.OTP_HMAC_SECRET || 'dev-otp-hmac-secret-at-least-16-chars';
-    const isValid = verifyOtpHash(secret, normalizedPhone, parsed.data.otp, record.hash);
+    const isValid = verifyOtpHash(secret, normalizedPhone, parsed.data.otp, storedHash);
 
     if (!isValid) {
-      record.attempts += 1;
+      if (memRecord) memRecord.attempts += 1;
+      if (dbOtpRecord && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+        try {
+          const supabaseAdmin = createAdminClient() as any;
+          await supabaseAdmin
+            .from('otp_requests')
+            .update({ attempts: attemptsCount + 1 })
+            .eq('id', dbOtpRecord.id);
+        } catch {}
+      }
       return NextResponse.json(
         { ok: false, error: { code: 'WRONG_OTP', message: 'Incorrect OTP. Please try again.' } },
         { status: 400 }
@@ -70,12 +102,22 @@ export async function POST(req: NextRequest) {
 
     // Successfully verified -> consume code
     memoryOtpStore.delete(normalizedPhone);
+    if (dbOtpRecord && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      try {
+        const supabaseAdmin = createAdminClient() as any;
+        await supabaseAdmin
+          .from('otp_requests')
+          .update({ consumed_at: new Date().toISOString() })
+          .eq('id', dbOtpRecord.id);
+      } catch {}
+    }
 
     // Profile lookup or creation
     let userId = '';
     let profileCompleted = false;
     let userName: string | null = null;
     let userEmail: string | null = null;
+    let profileRole: string | null = null;
 
     // Check Supabase if configured
     try {
@@ -92,6 +134,7 @@ export async function POST(req: NextRequest) {
           userName = profile.name;
           userEmail = profile.email;
           profileCompleted = profile.profile_completed;
+          profileRole = (profile as any).role || null;
         } else {
           // Synthetic email per CONTEXT.md 9.3
           const digits = normalizedPhone.replace(/\D/g, '');
@@ -124,7 +167,10 @@ export async function POST(req: NextRequest) {
       .map((p) => p.trim())
       .filter(Boolean);
 
-    let role = adminPhones.includes(normalizedPhone) ? 'admin' : 'customer';
+    let role =
+      adminPhones.includes(normalizedPhone) || profileRole === 'admin'
+        ? 'admin'
+        : profileRole || 'customer';
 
     // If fallback memory is used
     if (!userId) {

@@ -9,7 +9,7 @@ const requestSchema = z.object({
   phone: z.string().min(10),
 });
 
-// In-memory rate limiting and fallback store for dev mode or when Supabase is connecting
+// Persist across Turbopack route chunks in dev mode
 interface MemoryOtpRecord {
   phone: string;
   hash: string;
@@ -17,8 +17,14 @@ interface MemoryOtpRecord {
   expiresAt: number;
   attempts: number;
 }
-export const memoryOtpStore: Map<string, MemoryOtpRecord> = new Map();
-const lastRequestTime: Map<string, number> = new Map();
+const g = globalThis as unknown as {
+  __bzOtpStore?: Map<string, MemoryOtpRecord>;
+  __bzOtpLastReq?: Map<string, number>;
+};
+export const memoryOtpStore: Map<string, MemoryOtpRecord> =
+  g.__bzOtpStore ?? (g.__bzOtpStore = new Map());
+const lastRequestTime: Map<string, number> =
+  g.__bzOtpLastReq ?? (g.__bzOtpLastReq = new Map());
 
 export async function POST(req: NextRequest) {
   try {
@@ -96,7 +102,7 @@ export async function POST(req: NextRequest) {
     const sender = getOtpSender();
     await sender.send(normalizedPhone, otp);
 
-    const isDevMode = process.env.DEV_OTP_MODE === 'true' || process.env.NODE_ENV !== 'production';
+    const isDevMode = process.env.DEV_OTP_MODE === 'true' && process.env.NODE_ENV !== 'production';
 
     return NextResponse.json({
       ok: true,
