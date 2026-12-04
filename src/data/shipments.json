@@ -1,0 +1,21 @@
+{
+  "ba765efc-c641-471e-8753-c94757898738": {
+    "orderId": "ba765efc-c641-471e-8753-c94757898738",
+    "orderNumber": "BZ-261126-0074",
+    "courier": "Shadowfax",
+    "awbNumber": "SFX701677268",
+    "trackingUrl": "https://tracker.shadowfax.in/?awb=SFX701677268",
+    "status": "MANIFESTED",
+    "estimatedDelivery": "2026-11-30T14:01:17.268Z",
+    "dispatchedAt": "2026-11-26T14:01:17.268Z",
+    "mode": "SANDBOX",
+    "checkpoints": [
+      {
+        "status": "MANIFESTED",
+        "location": "Origin Hub → Bengaluru",
+        "note": "Shadowfax airway bill generated. Ready for courier pickup.",
+        "timestamp": "2026-11-26T14:01:17.268Z"
+      }
+    ]
+  }
+}

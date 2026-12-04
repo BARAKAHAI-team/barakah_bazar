@@ -261,30 +261,30 @@ export const Header: React.FC = () => {
       })
       .catch(() => null);
 
-    // 2. Auth check: ONLY if the user actually has a session cookie
-    if (typeof document !== 'undefined' && document.cookie.includes('bz_session=')) {
-      const meChecked = sessionStorage.getItem('bz_me_checked');
-      if (!meChecked) {
-        sessionStorage.setItem('bz_me_checked', '1');
-        fetch('/api/me')
-          .then((res) => (res.ok ? res.json() : null))
-          .then((data) => {
-            if (data?.user) {
-              clientStore.setAuth(true, data.user.name);
-              fetch('/api/cart')
-                .then((r) => (r.ok ? r.json() : null))
-                .then((cData) => {
-                  if (cData?.cart?.items) {
-                    const totalQty = cData.cart.items.reduce((acc: number, item: any) => acc + item.qty, 0);
-                    clientStore.setCartCount(totalQty);
-                  }
-                })
-                .catch(() => null);
-            }
-          })
-          .catch(() => null);
-      }
-    }
+    // 2. Auth check: check session once per mount (bz_session is httpOnly, so check /api/me directly)
+    fetch('/api/me')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.user) {
+          clientStore.setAuth(true, data.user.name);
+          fetch('/api/cart')
+            .then((r) => (r.ok ? r.json() : null))
+            .then((cData) => {
+              const totalQty =
+                typeof cData?.totalItems === 'number'
+                  ? cData.totalItems
+                  : (cData?.items || cData?.cart?.items || []).reduce(
+                      (acc: number, item: any) => acc + (item.qty || 0),
+                      0
+                    );
+              clientStore.setCartCount(totalQty);
+            })
+            .catch(() => null);
+        } else {
+          clientStore.setAuth(false);
+        }
+      })
+      .catch(() => null);
 
     const handleCategoriesUpdated = () => {
       fetch('/api/categories')
