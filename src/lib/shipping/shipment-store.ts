@@ -1,5 +1,4 @@
-import fs from 'fs';
-import path from 'path';
+import { createAdminClient } from '@/lib/supabase/admin';
 
 export interface ShipmentCheckpoint {
   status: string;
@@ -21,48 +20,141 @@ export interface ShipmentRecord {
   checkpoints: ShipmentCheckpoint[];
 }
 
-function getStorePath(): string {
-  return path.join(process.cwd(), 'src', 'data', 'shipments.json');
+const fallbackShipments = new Map<string, ShipmentRecord>();
+
+function mapDbRowToShipment(row: any): ShipmentRecord | null {
+  if (!row || row.provider !== 'shadowfax') return null;
+  const payload = row.raw_payload && typeof row.raw_payload === 'object' ? row.raw_payload : {};
+  const awb = row.provider_order_id || payload.awbNumber;
+  if (!awb) return null;
+
+  return {
+    orderId: row.order_id,
+    orderNumber: payload.orderNumber || '',
+    courier: 'Shadowfax',
+    awbNumber: awb,
+    trackingUrl: row.tracking_url || `https://tracker.shadowfax.in/?awb=${encodeURIComponent(awb)}`,
+    status: (row.status || payload.status || 'MANIFESTED') as ShipmentRecord['status'],
+    estimatedDelivery: payload.estimatedDelivery || row.updated_at || row.created_at,
+    dispatchedAt: payload.dispatchedAt || row.created_at,
+    mode: payload.mode === 'LIVE' ? 'LIVE' : 'SANDBOX',
+    checkpoints: Array.isArray(payload.checkpoints) ? payload.checkpoints : [],
+  };
 }
 
-function readAllShipments(): Record<string, ShipmentRecord> {
-  try {
-    const filePath = getStorePath();
-    if (fs.existsSync(filePath)) {
-      return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+export async function getShipmentByOrderId(orderId: string): Promise<ShipmentRecord | null> {
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
+    try {
+      const supabase = createAdminClient() as any;
+      const { data, error } = await supabase
+        .from('shipments')
+        .select('*')
+        .eq('order_id', orderId)
+        .maybeSingle();
+
+      if (!error && data) {
+        return mapDbRowToShipment(data);
+      }
+    } catch (err) {
+      console.warn('Supabase getShipmentByOrderId warning:', err);
     }
-  } catch (err) {
-    console.warn('Could not read shipments.json:', err);
   }
-  return {};
+
+  return fallbackShipments.get(orderId) || null;
 }
 
-function writeAllShipments(data: Record<string, ShipmentRecord>): void {
-  try {
-    const filePath = getStorePath();
-    const dir = path.dirname(filePath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
+export async function getShipmentsByOrderIds(orderIds: string[]): Promise<Map<string, ShipmentRecord>> {
+  const result = new Map<string, ShipmentRecord>();
+  if (!orderIds || orderIds.length === 0) return result;
+
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
+    try {
+      const supabase = createAdminClient() as any;
+      const { data, error } = await supabase
+        .from('shipments')
+        .select('*')
+        .in('order_id', orderIds)
+        .eq('provider', 'shadowfax');
+
+      if (!error && Array.isArray(data)) {
+        for (const row of data) {
+          const mapped = mapDbRowToShipment(row);
+          if (mapped) {
+            result.set(mapped.orderId, mapped);
+          }
+        }
+        return result;
+      }
+    } catch (err) {
+      console.warn('Supabase getShipmentsByOrderIds warning:', err);
     }
-    fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
-  } catch (err) {
-    console.warn('Could not write shipments.json:', err);
   }
+
+  for (const id of orderIds) {
+    const item = fallbackShipments.get(id);
+    if (item) result.set(id, item);
+  }
+  return result;
 }
 
-export function getShipmentByOrderId(orderId: string): ShipmentRecord | null {
-  const all = readAllShipments();
-  return all[orderId] || null;
+export async function getShipmentByAwb(awbNumber: string): Promise<ShipmentRecord | null> {
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
+    try {
+      const supabase = createAdminClient() as any;
+      const { data, error } = await supabase
+        .from('shipments')
+        .select('*')
+        .eq('provider_order_id', awbNumber)
+        .maybeSingle();
+
+      if (!error && data) {
+        return mapDbRowToShipment(data);
+      }
+    } catch (err) {
+      console.warn('Supabase getShipmentByAwb warning:', err);
+    }
+  }
+
+  for (const s of fallbackShipments.values()) {
+    if (s.awbNumber === awbNumber) return s;
+  }
+  return null;
 }
 
-export function getShipmentByAwb(awbNumber: string): ShipmentRecord | null {
-  const all = readAllShipments();
-  return Object.values(all).find((s) => s.awbNumber === awbNumber) || null;
-}
+export async function saveShipment(record: ShipmentRecord): Promise<ShipmentRecord> {
+  fallbackShipments.set(record.orderId, record);
 
-export function saveShipment(record: ShipmentRecord): ShipmentRecord {
-  const all = readAllShipments();
-  all[record.orderId] = record;
-  writeAllShipments(all);
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
+    try {
+      const supabase = createAdminClient() as any;
+      const { error } = await supabase.from('shipments').upsert(
+        {
+          order_id: record.orderId,
+          provider: 'shadowfax',
+          provider_order_id: record.awbNumber,
+          tracking_url: record.trackingUrl,
+          status: record.status,
+          last_error: null,
+          raw_payload: {
+            orderNumber: record.orderNumber,
+            courier: record.courier,
+            awbNumber: record.awbNumber,
+            estimatedDelivery: record.estimatedDelivery,
+            dispatchedAt: record.dispatchedAt,
+            mode: record.mode,
+            checkpoints: record.checkpoints,
+          },
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'order_id' }
+      );
+      if (error) {
+        console.warn('Supabase saveShipment warning:', error.message);
+      }
+    } catch (err) {
+      console.warn('Supabase saveShipment error:', err);
+    }
+  }
+
   return record;
 }

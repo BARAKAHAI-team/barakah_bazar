@@ -3,6 +3,8 @@ import { getAllCategories } from '@/lib/catalog/data';
 import { getActiveBanner } from '@/lib/banners/banner-store';
 import { createAdminClient } from '@/lib/supabase/admin';
 
+export const dynamic = 'force-dynamic';
+
 function getSessionUser(req: NextRequest) {
   const cookie = req.cookies.get('bz_session');
   if (!cookie?.value) return null;

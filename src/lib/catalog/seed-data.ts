@@ -9,7 +9,7 @@ export const SEED_CATEGORIES: Record<string, CatalogCategory> = {
     description:
       'Exquisite bridal and festive ensembles crafted with intricate zari needlework, tilla embroidery, and rich royal silks.',
     accent: '#7A1A28',
-    imageUrl: '/images/bridal/hero.jpeg',
+    imageUrl: '/images/home/products/bridal_suit_a.jpg',
     seo_title: 'Barakah Bridal Collections | Royal Indian Festive & Wedding Wear',
     seo_description:
       'Explore Barakah Bridal Collections: handcrafted bridal lehengas, festive suits, and heirloom wedding ensembles.',
@@ -22,7 +22,7 @@ export const SEED_CATEGORIES: Record<string, CatalogCategory> = {
     description:
       'Handcrafted luxury soy candles, bespoke aromatic gifts, and organic spices sourced directly from agricultural growers.',
     accent: '#5B1730',
-    imageUrl: '/images/naturals/home-hero-candles.jpg',
+    imageUrl: '/images/home/products/candle_rose_a.jpg',
     seo_title: 'Barakah Naturals | Luxury Scented Candles & Organic Spices',
     seo_description:
       'Discover Barakah Naturals: artisanal soy wax candles, festive candle gift hampers, and single-origin Kerala spices.',
@@ -35,7 +35,7 @@ export const SEED_CATEGORIES: Record<string, CatalogCategory> = {
     description:
       'Pure, unrefined coconut oil extracted from handpicked sun-dried Kerala copra for culinary, hair, and holistic wellness.',
     accent: '#123B20',
-    imageUrl: '/images/oil/product-1.jpeg',
+    imageUrl: '/images/home/products/oil_500ml_a.jpg',
     seo_title: 'Kerala Pure Coconut Oil | 100% Pure, Cold-Pressed & Unrefined',
     seo_description:
       'Traditional Kerala coconut oil, cold-pressed and pure in convenient 300ml, 500ml, and 1 Litre packs.',

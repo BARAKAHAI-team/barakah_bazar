@@ -13,7 +13,7 @@ export async function POST(
     const { id } = await params;
 
     // Return existing shipment if already dispatched
-    const existing = getShipmentByOrderId(id);
+    const existing = await getShipmentByOrderId(id);
     if (existing) {
       return NextResponse.json({ ok: true, shipment: existing, alreadyDispatched: true });
     }

@@ -266,6 +266,19 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
             <span>Subtotal</span>
             <span className="tabular-nums">{formatINR(order.subtotal_paise)}</span>
           </div>
+          {(() => {
+            const fee =
+              order.handling_fee_paise ??
+              order.delivery_quote?.handling_fee_paise ??
+              address.delivery_quote?.handling_fee_paise ??
+              0;
+            return fee > 0 ? (
+              <div className="flex justify-between text-[var(--ink-muted)]">
+                <span>Handling Fee (Shadowfax Delivery)</span>
+                <span className="tabular-nums">{formatINR(fee)}</span>
+              </div>
+            ) : null;
+          })()}
           {order.discount_paise > 0 && (
             <div className="flex justify-between text-[var(--success)] font-medium">
               <span>Discount ({order.coupon_code})</span>

@@ -10,7 +10,7 @@ export async function GET() {
       { ok: true, settings },
       {
         headers: {
-          'Cache-Control': 'public, max-age=10, s-maxage=10, stale-while-revalidate=60',
+          'Cache-Control': 'no-store, max-age=0',
         },
       }
     );

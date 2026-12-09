@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllAdminProducts, createAdminProduct } from '@/lib/catalog/admin-store';
+import { revalidateStorefront } from '@/lib/cache/revalidate-storefront';
 import { z } from 'zod';
 
 const createProductSchema = z.object({
@@ -9,6 +10,8 @@ const createProductSchema = z.object({
   badge: z.string().nullable().optional(),
   short_description: z.string().nullable().optional(),
   description: z.string().nullable().optional(),
+  option_names: z.array(z.string()).default([]),
+  attributes: z.record(z.string(), z.any()).default({}),
   is_featured: z.boolean().default(false),
   is_active: z.boolean().default(true),
   seo_title: z.string().nullable().optional(),
@@ -16,6 +19,9 @@ const createProductSchema = z.object({
   seo_keywords: z.array(z.string()).default([]),
   images: z.array(
     z.object({
+      id: z.string().optional(),
+      variant_id: z.string().nullable().optional(),
+      color: z.string().nullable().optional(),
       storage_path: z.string(),
       cloudinary_public_id: z.string().nullable().optional(),
       alt: z.string().default(''),
@@ -27,6 +33,7 @@ const createProductSchema = z.object({
   ).default([]),
   variants: z.array(
     z.object({
+      id: z.string().optional(),
       label: z.string().min(1, 'Variant label required'),
       sku: z.string().min(1, 'SKU required'),
       price_paise: z.number().min(1, 'Price must be greater than 0'),
@@ -35,6 +42,7 @@ const createProductSchema = z.object({
       net_quantity: z.number().nullable().optional(),
       net_unit: z.enum(['g', 'ml', 'piece']).nullable().optional(),
       option_values: z.record(z.string(), z.any()).default({}),
+      is_active: z.boolean().optional(),
     })
   ).min(1, 'At least one variant required'),
 });
@@ -67,6 +75,7 @@ export async function POST(req: NextRequest) {
     }
 
     const created = await createAdminProduct(parsed.data);
+    revalidateStorefront({ categorySlug: created.category_slug, productSlug: created.slug });
     return NextResponse.json({ ok: true, product: created }, { status: 201 });
   } catch (err: any) {
     return NextResponse.json(

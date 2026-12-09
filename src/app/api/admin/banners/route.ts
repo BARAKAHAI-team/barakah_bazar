@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllBanners, createBanner } from '@/lib/banners/banner-store';
+import { revalidateStorefront } from '@/lib/cache/revalidate-storefront';
 
 export async function GET() {
   try {
@@ -23,6 +24,7 @@ export async function POST(req: NextRequest) {
       );
     }
     const created = await createBanner(body);
+    revalidateStorefront();
     return NextResponse.json({ ok: true, banner: created }, { status: 201 });
   } catch (err: any) {
     return NextResponse.json(

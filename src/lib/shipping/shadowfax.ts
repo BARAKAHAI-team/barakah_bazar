@@ -1,4 +1,7 @@
 import { ShipmentCheckpoint, ShipmentRecord, saveShipment } from './shipment-store';
+import { getPickupPincode } from './shadowfax-rates';
+
+export * from './shadowfax-rates';
 
 export interface DispatchOrderInput {
   id: string;
@@ -65,11 +68,11 @@ export async function createShadowfaxShipment(order: DispatchOrderInput): Promis
         },
         pickup_details: {
           name: 'Barakah Bazaar Warehouse',
-          contact: '8951789665',
-          address_line_1: 'Barakah Bazaar Fulfillment Center',
+          contact: '9036600668',
+          address_line_1: '54/1, 3rd Cross, Popular Colony, Bommanahalli',
           city: 'Bengaluru',
           state: 'Karnataka',
-          pincode: process.env.SHADOWFAX_PICKUP_PINCODE || '560001',
+          pincode: getPickupPincode(),
         },
       };
 
@@ -85,7 +88,7 @@ export async function createShadowfaxShipment(order: DispatchOrderInput): Promis
       const data = await res.json().catch(() => null);
       if (res.ok && (data?.awb_number || data?.sfx_order_id)) {
         const awb = data.awb_number || data.sfx_order_id;
-        return saveShipment({
+        return await saveShipment({
           orderId: order.id,
           orderNumber: order.order_number,
           courier: 'Shadowfax',
@@ -113,7 +116,7 @@ export async function createShadowfaxShipment(order: DispatchOrderInput): Promis
 
   // Sandbox / pre-credential mode so Admin Dispatch & Customer Tracking work end-to-end
   const awb = `SFX${Date.now().toString().slice(-9)}`;
-  return saveShipment({
+  return await saveShipment({
     orderId: order.id,
     orderNumber: order.order_number,
     courier: 'Shadowfax',
@@ -154,7 +157,7 @@ export async function trackShadowfaxShipment(existing: ShipmentRecord): Promise<
             }))
           : existing.checkpoints;
 
-        return saveShipment({
+        return await saveShipment({
           ...existing,
           status: data.current_status || existing.status,
           checkpoints,
@@ -196,7 +199,7 @@ export async function checkShadowfaxServiceability(pincode: string): Promise<Ser
 
   const apiKey = process.env.SHADOWFAX_API_KEY;
   const baseUrl = (process.env.SHADOWFAX_BASE_URL || 'https://dale.shadowfax.in/api/v3').replace(/\/$/, '');
-  const pickupPincode = process.env.SHADOWFAX_PICKUP_PINCODE || '560001';
+  const pickupPincode = getPickupPincode();
 
   if (apiKey && !apiKey.includes('placeholder')) {
     try {

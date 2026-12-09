@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import clsx from 'clsx';
-import { Search, Heart, ShoppingBag, User, Menu, ChevronRight, ChevronDown, X, TrendingUp } from 'lucide-react';
+import { Search, Heart, ShoppingBag, User, Menu, ChevronRight, ChevronDown, X, TrendingUp, MessageCircle } from 'lucide-react';
 import { Drawer } from '@/components/ui/Drawer';
 import { clientStore } from '@/lib/store';
 
@@ -19,9 +19,9 @@ export interface CategoryNavLink {
 
 export const CATEGORY_NAV_LINKS: CategoryNavLink[] = [
   {
-    href: '/bridal',
-    label: 'Bridal Collections',
-    accent: 'var(--accent-bridal)',
+    href: '/coconut-oil',
+    label: 'Kerala Pure Coconut Oil',
+    accent: 'var(--accent-coconut)',
   },
   {
     href: '/naturals',
@@ -29,9 +29,9 @@ export const CATEGORY_NAV_LINKS: CategoryNavLink[] = [
     accent: 'var(--accent-naturals)',
   },
   {
-    href: '/coconut-oil',
-    label: 'Kerala Pure Coconut Oil',
-    accent: 'var(--accent-coconut)',
+    href: '/bridal',
+    label: 'Bridal Collections',
+    accent: 'var(--accent-bridal)',
   },
 ];
 
@@ -45,9 +45,9 @@ export interface NavCategory {
 
 export const DEFAULT_NAV_CATEGORIES: NavCategory[] = [
   {
-    slug: 'bridal',
-    name: 'Bridal Collections',
-    tagline: 'Curated bridal couture, festive lehengas & embroidered suits',
+    slug: 'coconut-oil',
+    name: 'Kerala Pure Coconut Oil',
+    tagline: '100% pure & natural traditional cold-pressed Kerala coconut oil',
   },
   {
     slug: 'naturals',
@@ -55,21 +55,21 @@ export const DEFAULT_NAV_CATEGORIES: NavCategory[] = [
     tagline: 'Artisanal scented candles & single-origin natural spices',
   },
   {
-    slug: 'coconut-oil',
-    name: 'Kerala Pure Coconut Oil',
-    tagline: '100% pure & natural traditional cold-pressed Kerala coconut oil',
+    slug: 'bridal',
+    name: 'Bridal Collections',
+    tagline: 'Curated bridal couture, festive lehengas & embroidered suits',
   },
 ];
 
 export const TRENDING_SEARCHES = [
-  'Bridal Lehenga',
   'Kerala Coconut Oil',
   'Scented Candles',
-  'Temple Jewellery',
   'Organic Spices',
+  'Bridal Lehenga',
+  'Temple Jewellery',
 ];
 
-const CATEGORIES_CACHE_KEY = 'bz_nav_categories_cache_v4';
+const CATEGORIES_CACHE_KEY = 'bz_nav_categories_cache_v5';
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes fresh cache
 
 export const Header: React.FC = () => {
@@ -96,6 +96,7 @@ export const Header: React.FC = () => {
   const [storeDropdownOpen, setStoreDropdownOpen] = useState(false);
   const [moreDropdownOpen, setMoreDropdownOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [wholesaleModalOpen, setWholesaleModalOpen] = useState(false);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchContainerRef = useRef<HTMLDivElement>(null);
@@ -107,6 +108,16 @@ export const Header: React.FC = () => {
   const [navCategories, setNavCategories] = useState<NavCategory[]>(
     DEFAULT_NAV_CATEGORIES
   );
+  const [activeNotice, setActiveNotice] = useState<{
+    id: string;
+    text: string;
+    highlight_text?: string | null;
+    link_url?: string | null;
+    badge_text?: string | null;
+    bg_color: string;
+    text_color: string;
+  } | null>(null);
+  const [noticeDismissed, setNoticeDismissed] = useState(false);
 
   const primaryCategories = navCategories.slice(0, 3);
   const overflowCategories = navCategories.slice(3);
@@ -245,11 +256,11 @@ export const Header: React.FC = () => {
       }
     } catch {}
 
-    // Single background revalidation on page mount (no polling loop)
-    fetch('/api/categories')
+    // Single background revalidation on page mount (no-store so admin edits appear immediately on refresh)
+    fetch('/api/categories', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data && Array.isArray(data.categories) && data.categories.length > 0) {
+        if (data && Array.isArray(data.categories)) {
           try {
             localStorage.setItem(
               CATEGORIES_CACHE_KEY,
@@ -257,6 +268,22 @@ export const Header: React.FC = () => {
             );
           } catch {}
           setNavCategories(data.categories);
+          window.dispatchEvent(new CustomEvent('bz_categories_synced', { detail: data.categories }));
+        }
+      })
+      .catch(() => null);
+
+    // Fetch active top announcement banner from Supabase
+    fetch('/api/site-notices', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const notice = data?.notice || null;
+        setActiveNotice(notice);
+        if (notice) {
+          try {
+            const dismissedId = sessionStorage.getItem('bz_dismissed_notice_id');
+            setNoticeDismissed(dismissedId === notice.id);
+          } catch {}
         }
       })
       .catch(() => null);
@@ -294,10 +321,10 @@ export const Header: React.FC = () => {
       .catch(() => null);
 
     const handleCategoriesUpdated = () => {
-      fetch('/api/categories')
+      fetch('/api/categories', { cache: 'no-store' })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (data && Array.isArray(data.categories) && data.categories.length > 0) {
+          if (data && Array.isArray(data.categories)) {
             try {
               localStorage.setItem(
                 CATEGORIES_CACHE_KEY,
@@ -305,6 +332,7 @@ export const Header: React.FC = () => {
               );
             } catch {}
             setNavCategories(data.categories);
+            window.dispatchEvent(new CustomEvent('bz_categories_synced', { detail: data.categories }));
           }
         })
         .catch(() => null);
@@ -372,6 +400,16 @@ export const Header: React.FC = () => {
     '/search',
   ].some((route) => pathname === route || pathname.startsWith(`${route}/`));
 
+  const isCoconutOilPage = Boolean(
+    pathname === '/coconut-oil' || pathname?.startsWith('/coconut-oil/')
+  );
+  const whatsappDigits = (
+    process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '919036600668'
+  ).replace(/\D/g, '');
+  const wholesaleWhatsAppHref = `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
+    'Hello Barakah Bazaar, I am interested in buying Kerala Pure Coconut Oil wholesale / bulk. Please share commercial pricing and MOQ.'
+  )}`;
+
   const isCategoryPage =
     !isLandingPage &&
     !isStaticOrUtilityPage &&
@@ -381,6 +419,56 @@ export const Header: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-40 transition-all duration-300">
+      {/* Live Admin Announcement Banner — matches Admin Ribbon Preview 1:1 */}
+      {activeNotice && !noticeDismissed && (
+        <div
+          className="w-full py-2.5 px-4 sm:px-[4.5%] flex items-center justify-between gap-3 text-xs font-medium border-b border-black/10 transition-all"
+          style={{
+            backgroundColor: activeNotice.bg_color || '#0F3E2E',
+            color: activeNotice.text_color || '#F9F6EE',
+          }}
+        >
+          <div className="flex items-center gap-2 flex-wrap">
+            {activeNotice.badge_text && (
+              <span className="bg-white/20 px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase shrink-0">
+                {activeNotice.badge_text}
+              </span>
+            )}
+            <span>{activeNotice.text}</span>
+            {activeNotice.highlight_text && (
+              <span className="font-bold underline decoration-white/60">
+                {activeNotice.highlight_text}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            {activeNotice.link_url && (
+              <Link
+                href={activeNotice.link_url}
+                className="text-[11px] font-bold inline-flex items-center gap-1 opacity-90 hover:opacity-100 underline text-inherit whitespace-nowrap"
+              >
+                <span>Shop Now</span>
+                <span>&rarr;</span>
+              </Link>
+            )}
+            <button
+              type="button"
+              aria-label="Dismiss announcement"
+              onClick={() => {
+                setNoticeDismissed(true);
+                try {
+                  sessionStorage.setItem('bz_dismissed_notice_id', activeNotice.id);
+                } catch {}
+              }}
+              className="p-1 opacity-75 hover:opacity-100 cursor-pointer bg-transparent border-0 text-inherit flex items-center justify-center"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Nav: Luxury Frosted Floating Header with Left-Aligned Logo */}
       <div
         className={clsx(
@@ -538,6 +626,18 @@ export const Header: React.FC = () => {
                     </div>
                   )}
                 </div>
+              )}
+
+              {/* Wholesale CTA — shown exclusively on Coconut Oil collection pages */}
+              {isCoconutOilPage && (
+                <button
+                  type="button"
+                  onClick={() => setWholesaleModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0F3E2E] hover:bg-[#16503c] text-white font-sans text-[10.5px] font-bold tracking-[1.4px] uppercase cursor-pointer border-0 shadow-xs transition-all whitespace-nowrap"
+                >
+                  <MessageCircle size={12} />
+                  <span>Buy Wholesale</span>
+                </button>
               )}
             </>
           ) : (
@@ -975,6 +1075,23 @@ export const Header: React.FC = () => {
               </Link>
             ))}
 
+            {isCoconutOilPage && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setWholesaleModalOpen(true);
+                }}
+                className="mx-3 mt-1 px-4 py-2.5 rounded-lg bg-[#0F3E2E] hover:bg-[#16503c] text-white text-xs font-bold uppercase tracking-wider flex items-center justify-between cursor-pointer border-0"
+              >
+                <span className="flex items-center gap-2">
+                  <MessageCircle size={14} />
+                  <span>Buy Wholesale</span>
+                </span>
+                <ChevronRight size={14} />
+              </button>
+            )}
+
             <div className="border-t border-[#EADFC8]/40 my-2" />
 
             <Link
@@ -1025,6 +1142,79 @@ export const Header: React.FC = () => {
           </div>
         </div>
       </Drawer>
+
+      {/* Coconut Oil Wholesale Inquiry Modal */}
+      {wholesaleModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="wholesale-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+          onClick={() => setWholesaleModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-2xl border border-[#EADFC8] shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 bg-[#FAF7F2] border-b border-[#EADFC8] flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-bold tracking-[2px] uppercase text-[#0F3E2E] block">
+                  Wholesale &amp; Bulk Supply
+                </span>
+                <h3
+                  id="wholesale-modal-title"
+                  className="font-serif text-lg font-bold text-[#1A1A17] m-0"
+                >
+                  Kerala Pure Coconut Oil
+                </h3>
+              </div>
+              <button
+                type="button"
+                aria-label="Close wholesale dialog"
+                onClick={() => setWholesaleModalOpen(false)}
+                className="p-1.5 rounded-full text-stone-500 hover:text-[#1A1A17] hover:bg-stone-200/60 cursor-pointer border-0 bg-transparent"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-xs sm:text-sm text-[#534838] leading-relaxed m-0">
+                Looking to purchase pure cold-pressed Kerala coconut oil in bulk for retail stores, supermarkets, commercial kitchens, or distribution? Connect directly with our trade team on WhatsApp for wholesale pricing and minimum order quantities (MOQ).
+              </p>
+
+              <div className="p-3.5 rounded-lg bg-[#FAF7F2] border border-[#EADFC8] text-xs text-[#2c2214] space-y-1">
+                <div className="font-semibold">Trade Desk Highlights</div>
+                <ul className="list-disc pl-4 m-0 space-y-0.5 text-[#5a4e3d]">
+                  <li>Direct factory &amp; farm-gate wholesale slabs</li>
+                  <li>100% pure unrefined Kerala cold-pressed stock</li>
+                  <li>Pan-India commercial freight &amp; Shadowfax dispatch</li>
+                </ul>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                <a
+                  href={wholesaleWhatsAppHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setWholesaleModalOpen(false)}
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#15803D] hover:bg-[#166534] text-white rounded-lg text-xs font-bold uppercase tracking-wider no-underline shadow-sm transition-colors"
+                >
+                  <MessageCircle size={15} />
+                  <span>Contact on WhatsApp</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setWholesaleModalOpen(false)}
+                  className="px-4 py-3 border border-[#EADFC8] bg-white hover:bg-[#FAF7F2] text-stone-700 rounded-lg text-xs font-semibold cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 };

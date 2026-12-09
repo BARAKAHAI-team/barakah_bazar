@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAdminProductById, updateAdminProduct, deleteAdminProduct } from '@/lib/catalog/admin-store';
+import { revalidateStorefront } from '@/lib/cache/revalidate-storefront';
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -25,6 +26,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
         { status: 404 }
       );
     }
+    revalidateStorefront({ categorySlug: updated.category_slug, productSlug: updated.slug });
     return NextResponse.json({ ok: true, product: updated });
   } catch (err: any) {
     return NextResponse.json(
@@ -46,6 +48,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         { status: 404 }
       );
     }
+    revalidateStorefront({ categorySlug: updated.category_slug, productSlug: updated.slug });
     return NextResponse.json({ ok: true, product: updated });
   } catch (err: any) {
     return NextResponse.json(
@@ -58,7 +61,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
+    const existing = await getAdminProductById(id);
     const success = await deleteAdminProduct(id);
+    revalidateStorefront({ categorySlug: existing?.category_slug, productSlug: existing?.slug });
     return NextResponse.json({ ok: success });
   } catch (err: any) {
     return NextResponse.json(

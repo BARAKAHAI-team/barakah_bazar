@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 
+export const dynamic = 'force-dynamic';
+
 export let inMemoryUsers: any[] = [
   {
     id: 'usr_admin_1',
@@ -58,7 +60,7 @@ export async function GET(req: NextRequest) {
           .select('*')
           .order('created_at', { ascending: false });
 
-        if (!error && profiles && profiles.length > 0) {
+        if (!error && Array.isArray(profiles)) {
           // Get order stats per user
           const { data: orderStats } = await supabase
             .from('orders')

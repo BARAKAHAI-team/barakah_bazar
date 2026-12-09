@@ -188,7 +188,7 @@ export default function CartPage() {
             </div>
 
             <p className="text-xs text-[var(--ink-muted)] m-0">
-              Inclusive of all taxes. Coupons can be applied at the checkout review step.
+              Inclusive of all taxes. Shadowfax delivery &amp; handling fees and coupons are calculated at checkout.
             </p>
 
             {!canCheckout && items.length > 0 && (

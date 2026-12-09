@@ -1,34 +1,25 @@
 import { MetadataRoute } from 'next';
-import { SEED_PRODUCTS } from '@/lib/catalog/seed-data';
+import { getAllCategories, listCategoryProducts } from '@/lib/catalog/data';
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export const dynamic = 'force-dynamic';
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
+  const categories = await getAllCategories(true);
 
   const staticRoutes: MetadataRoute.Sitemap = [
     {
       url: `${siteUrl}`,
-      lastModified: new Date('2026-10-12'),
+      lastModified: new Date(),
       changeFrequency: 'daily',
       priority: 1.0,
     },
-    {
-      url: `${siteUrl}/bridal`,
-      lastModified: new Date('2026-10-12'),
-      changeFrequency: 'daily',
+    ...categories.map((cat) => ({
+      url: `${siteUrl}/${cat.slug}`,
+      lastModified: new Date(),
+      changeFrequency: 'daily' as const,
       priority: 0.9,
-    },
-    {
-      url: `${siteUrl}/naturals`,
-      lastModified: new Date('2026-10-12'),
-      changeFrequency: 'daily',
-      priority: 0.9,
-    },
-    {
-      url: `${siteUrl}/coconut-oil`,
-      lastModified: new Date('2026-10-12'),
-      changeFrequency: 'daily',
-      priority: 0.9,
-    },
+    })),
     {
       url: `${siteUrl}/about`,
       lastModified: new Date('2026-10-12'),
@@ -67,12 +58,20 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
   ];
 
-  const productRoutes: MetadataRoute.Sitemap = SEED_PRODUCTS.filter((p) => p.is_active).map((p) => ({
-    url: `${siteUrl}/${p.category_slug}/${p.slug}`,
-    lastModified: new Date('2026-10-12'),
-    changeFrequency: 'weekly',
-    priority: 0.8,
-  }));
+  const categoryProducts = await Promise.all(
+    categories.map((cat) => listCategoryProducts({ categorySlug: cat.slug, limit: 100 }))
+  );
+
+  const productRoutes: MetadataRoute.Sitemap = categoryProducts.flatMap((res) =>
+    res.products
+      .filter((p) => p.is_active)
+      .map((p) => ({
+        url: `${siteUrl}/${p.category_slug}/${p.slug}`,
+        lastModified: new Date(p.created_at || Date.now()),
+        changeFrequency: 'weekly' as const,
+        priority: 0.8,
+      }))
+  );
 
   return [...staticRoutes, ...productRoutes];
 }

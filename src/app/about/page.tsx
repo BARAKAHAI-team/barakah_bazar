@@ -2,36 +2,17 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, Check, Globe, Mail, Building2 } from 'lucide-react';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
+import { getAllCategories } from '@/lib/catalog/data';
+import { cleanCategoryName } from '@/lib/catalog/utils';
+
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 export const metadata: Metadata = {
   title: 'About Barakah Bazaar',
   description:
     'Barakah Bazaar — Bringing Tradition, Quality & Trust Together. Operated and managed by BARAKAH AI.',
 };
-
-const COLLECTIONS = [
-  {
-    number: '01',
-    title: 'Kerala Pure Coconut Oil',
-    href: '/coconut-oil',
-    description:
-      'Experience the natural goodness of Kerala with our carefully selected pure coconut oil. Inspired by traditional Kerala practices, our coconut oil is a wonderful addition to everyday cooking and personal care routines.',
-  },
-  {
-    number: '02',
-    title: 'Premium Bridal Collections',
-    href: '/bridal',
-    description:
-      'Celebrate your special moments with our elegant bridal collections. Each selection reflects traditional beauty, timeless designs, and the charm of Indian ethnic fashion.',
-  },
-  {
-    number: '03',
-    title: 'Natural Farm Products',
-    href: '/naturals',
-    description:
-      'Discover our selection of natural farm products, bringing the goodness of nature closer to your home. We believe in appreciating traditional products and the value of quality ingredients.',
-  },
-];
 
 const COMMITMENTS = [
   'Offering carefully selected quality products.',
@@ -41,7 +22,18 @@ const COMMITMENTS = [
   'Building lasting relationships with our customers.',
 ];
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  const categories = await getAllCategories(true);
+  const dynamicCollections = categories.map((cat, idx) => ({
+    number: String(idx + 1).padStart(2, '0'),
+    title: cleanCategoryName(cat.name),
+    href: `/${cat.slug}`,
+    description:
+      cat.description ||
+      cat.tagline ||
+      'Curated with authentic devotion, traditional craftsmanship, and enduring quality.',
+  }));
+
   return (
     <div className="bg-white text-[#211e18]">
       {/* Editorial Intro Header */}
@@ -88,7 +80,7 @@ export default function AboutPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8">
-            {COLLECTIONS.map((item) => (
+            {dynamicCollections.map((item) => (
               <div
                 key={item.number}
                 className="flex flex-col justify-between p-6 sm:p-7 bg-[#FAF7F2]/60 border border-[#EADFC8] rounded-lg"

@@ -12,18 +12,19 @@ import {
   ChevronDown, 
   MessageCircle 
 } from 'lucide-react';
-import { CatalogProduct } from '@/lib/catalog/types';
+import { CatalogCategory, CatalogProduct } from '@/lib/catalog/types';
 import { Price } from '@/components/ui/Price';
 import { useToast } from '@/components/ui/Toast';
 import { clientStore } from '@/lib/store';
 import { isUserLoggedIn, redirectToLogin } from '@/lib/auth/require-login';
-import { QuickAddModal, QuickAddProductData } from '@/components/shop/QuickAddModal';
+import { QuickAddModal, QuickAddProductData, buildQuickAddProductData } from '@/components/shop/QuickAddModal';
 
 interface BridalClientPageProps {
+  category?: CatalogCategory;
   initialProducts: CatalogProduct[];
 }
 
-export const BridalClientPage: React.FC<BridalClientPageProps> = ({ initialProducts }) => {
+export const BridalClientPage: React.FC<BridalClientPageProps> = ({ category, initialProducts }) => {
   const { toast } = useToast();
   const [selectedSubCategory, setSelectedSubCategory] = useState<string>('All');
   const [sortBy, setSortBy] = useState<'featured' | 'price_asc' | 'price_desc' | 'rating'>('featured');
@@ -35,21 +36,33 @@ export const BridalClientPage: React.FC<BridalClientPageProps> = ({ initialProdu
   const [modalProduct, setModalProduct] = useState<QuickAddProductData | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Subcategory filters
-  const subCategories = ['All', 'Festive Suits & Sets', 'Bridal Lehengas'];
+  // Dynamically derive subcategory tabs from products, falling back to core collections
+  const subCategories = useMemo(() => {
+    const subs = new Set<string>();
+    initialProducts.forEach((p) => {
+      const sub = (p.attributes as Record<string, string>)?.sub_category ||
+                  (p.attributes as Record<string, string>)?.collection;
+      if (sub) subs.add(sub);
+    });
+    if (subs.size === 0) return ['All', 'Festive Suits & Sets', 'Bridal Lehengas'];
+    return ['All', ...Array.from(subs)];
+  }, [initialProducts]);
 
-  // Map high-res curated image paths for best visual quality
+  // Prefer live product images from DB/Cloudinary first; fall back to local curated assets only if none exist
   const getProductImage = (product: CatalogProduct, index: number = 0): string => {
+    if (product.images && product.images.length > index && product.images[index]?.storage_path) {
+      return product.images[index].storage_path;
+    }
+    if (index === 0 && product.thumbnail_url) {
+      return product.thumbnail_url;
+    }
     if (product.slug.includes('dusty-rose') || product.slug.includes('rose-luxury')) {
       return index === 0 ? '/images/home/products/bridal_suit_a.jpg' : '/images/home/products/bridal_suit_b.jpg';
     }
     if (product.slug.includes('plum') || product.slug.includes('lehenga')) {
       return index === 0 ? '/images/home/products/bridal_lehenga_a.jpg' : '/images/home/products/bridal_lehenga_b.jpg';
     }
-    if (product.images && product.images.length > index && product.images[index]?.storage_path) {
-      return product.images[index].storage_path;
-    }
-    return product.thumbnail_url || '/images/bridal/bridal-01.jpeg';
+    return category?.imageUrl || '/images/bridal/bridal-01.jpeg';
   };
 
   // Filter and sort products
@@ -152,24 +165,7 @@ export const BridalClientPage: React.FC<BridalClientPageProps> = ({ initialProdu
       return;
     }
 
-    const quickAddData: QuickAddProductData = {
-      id: product.id,
-      name: product.name,
-      categorySlug: product.category_slug,
-      slug: product.slug,
-      image: getProductImage(product, 0),
-      pricePaise: product.variants[0]?.price_paise || 0,
-      compareAtPricePaise: product.variants[0]?.compare_at_price_paise,
-      variants: product.variants.map((v) => ({
-        id: v.id,
-        size: (v.option_values?.['Size'] as string) || (v.option_values?.['size'] as string) || null,
-        color: (v.option_values?.['Colour'] as string) || (v.option_values?.['Color'] as string) || (product.attributes as Record<string, string>)?.colour || null,
-        label: v.label,
-        pricePaise: v.price_paise,
-        compareAtPricePaise: v.compare_at_price_paise,
-        stock: v.stock,
-      })),
-    };
+    const quickAddData = buildQuickAddProductData(product, getProductImage(product, 0));
     setModalProduct(quickAddData);
     setIsModalOpen(true);
   };
@@ -212,18 +208,20 @@ export const BridalClientPage: React.FC<BridalClientPageProps> = ({ initialProdu
 
   return (
     <div className="bg-[#FAF7F2] text-[#1A1A17] overflow-x-hidden min-h-screen">
-      {/* CLEAN EDITORIAL HEADER */}
+      {/* DYNAMIC EDITORIAL HEADER */}
       <section className="bg-white border-b border-[#EADFC8]/60 py-8 sm:py-12">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
           <div className="max-w-[700px]">
             <span className="text-[11px] font-bold tracking-[2.5px] text-[#8A641A] uppercase mb-2 block">
-              ROYAL ATTIRE & BESPOKE COUTURE
+              {category?.eyebrow || 'ROYAL ATTIRE & BESPOKE COUTURE'}
             </span>
             <h1 className="font-serif text-[32px] sm:text-[42px] font-bold text-[#1A1A17] tracking-tight mb-3">
-              Barakah Bridal Ensembles
+              {category?.name || 'Barakah Bridal Ensembles'}
             </h1>
             <p className="text-[#5F5545] text-sm sm:text-base leading-relaxed m-0">
-              Handcrafted bridal lehengas, festive suits, and heirloom occasion ensembles woven with pure fabrics, intricate zari, and royal Indian silhouettes.
+              {category?.description ||
+                category?.tagline ||
+                'Handcrafted bridal lehengas, festive suits, and heirloom occasion ensembles woven with pure fabrics, intricate zari, and royal Indian silhouettes.'}
             </p>
           </div>
         </div>

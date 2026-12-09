@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getShipmentByOrderId } from '@/lib/shipping/shipment-store';
+import { getShipmentsByOrderIds } from '@/lib/shipping/shipment-store';
 import { fetchOrderPaymentMap, resolveOrderPaymentMethod } from '@/lib/orders/payment-helpers';
+import { getOrderDeliveryQuote, getOrderHandlingFeePaise } from '@/lib/shipping/shadowfax';
+
+export const dynamic = 'force-dynamic';
 
 // In-memory fallback orders if Supabase is initializing or offline
 export let inMemoryOrders: any[] = [
@@ -145,7 +148,10 @@ export async function GET(req: NextRequest) {
           }
 
           const orderIds = dbOrders.map((o: any) => o.id).filter(Boolean);
-          const paymentMap = await fetchOrderPaymentMap(supabase, orderIds);
+          const [paymentMap, shipmentMap] = await Promise.all([
+            fetchOrderPaymentMap(supabase, orderIds),
+            getShipmentsByOrderIds(orderIds),
+          ]);
 
           const formatted = dbOrders.map((o: any) => {
             const prof = profileMap.get(o.user_id);
@@ -158,6 +164,8 @@ export async function GET(req: NextRequest) {
               notify_email: o.notify_email || prof?.email || null,
               customer_name: o.address_snapshot?.name || prof?.name || 'Customer',
               subtotal_paise: o.subtotal_paise,
+              handling_fee_paise: getOrderHandlingFeePaise(o),
+              delivery_quote: getOrderDeliveryQuote(o),
               discount_paise: o.discount_paise || 0,
               coupon_code: o.coupon_code,
               total_paise: o.total_paise,
@@ -166,7 +174,7 @@ export async function GET(req: NextRequest) {
               order_status: o.order_status,
               created_at: o.created_at,
               address_snapshot: o.address_snapshot,
-              shipment: getShipmentByOrderId(o.id),
+              shipment: shipmentMap.get(o.id) || null,
               items: (o.order_items || []).map((it: any) => ({
                 id: it.id,
                 product_name: it.name_snapshot || 'Barakah Product',
@@ -209,12 +217,15 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const memShipmentMap = await getShipmentsByOrderIds(result.map((o) => o.id));
     return NextResponse.json({
       ok: true,
       orders: result.map((o) => ({
         ...o,
+        handling_fee_paise: getOrderHandlingFeePaise(o),
+        delivery_quote: getOrderDeliveryQuote(o),
         payment_method: resolveOrderPaymentMethod(o),
-        shipment: getShipmentByOrderId(o.id),
+        shipment: memShipmentMap.get(o.id) || null,
       })),
       count: result.length,
     });

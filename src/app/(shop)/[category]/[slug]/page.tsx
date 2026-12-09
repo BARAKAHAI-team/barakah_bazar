@@ -4,7 +4,8 @@ import { getCategoryBySlug, getProductBySlug, getProductReviews } from '@/lib/ca
 import { ProductDetailClient } from '@/components/shop/ProductDetailClient';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 
-export const revalidate = 300;
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 interface PageProps {
   params: Promise<{ category: string; slug: string }>;
@@ -35,13 +36,10 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function ProductPage({ params }: PageProps) {
   const { category: catSlug, slug } = await params;
 
-  const validCategories = ['bridal', 'naturals', 'coconut-oil'];
-  if (!validCategories.includes(catSlug)) {
-    notFound();
-  }
-
-  const category = await getCategoryBySlug(catSlug);
-  const product = await getProductBySlug(catSlug, slug);
+  const [category, product] = await Promise.all([
+    getCategoryBySlug(catSlug),
+    getProductBySlug(catSlug, slug),
+  ]);
 
   if (!category || !product) {
     notFound();
@@ -58,17 +56,17 @@ export default async function ProductPage({ params }: PageProps) {
     '@type': 'Product',
     name: product.name,
     description: product.short_description || product.description,
-    sku: primaryVariant.sku,
+    sku: primaryVariant?.sku || product.slug,
     brand: {
       '@type': 'Brand',
       name: 'Barakah',
     },
     offers: {
       '@type': 'Offer',
-      price: (primaryVariant.price_paise / 100).toFixed(2),
+      price: ((primaryVariant?.price_paise || 0) / 100).toFixed(2),
       priceCurrency: 'INR',
       availability:
-        primaryVariant.stock > 0
+        (primaryVariant?.stock || 0) > 0
           ? 'https://schema.org/InStock'
           : 'https://schema.org/OutOfStock',
       url: canonicalUrl,

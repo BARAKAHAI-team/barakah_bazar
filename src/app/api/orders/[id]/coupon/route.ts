@@ -4,6 +4,7 @@ import { memoryOrders } from '../../route';
 import { inMemoryCoupons } from '@/app/api/admin/coupons/route';
 import { calculateCouponDiscount, CouponRecord } from '@/lib/pricing/coupon';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { getOrderHandlingFeePaise } from '@/lib/shipping/shadowfax';
 
 const FALLBACK_COUPONS: Record<string, CouponRecord> = {
   PROMO10: {
@@ -187,6 +188,7 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
     const code = parsed.data.code.trim().toUpperCase();
     const coupon = await findCouponByCode(code);
 
+    const handlingFeePaise = getOrderHandlingFeePaise(order);
     const result = calculateCouponDiscount(coupon, order.subtotal_paise);
     if (!result.valid) {
       return NextResponse.json(
@@ -195,13 +197,15 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       );
     }
 
-    await persistOrderCoupon(id, session.userId, result.code, result.discountPaise, result.newTotalPaise);
+    const finalTotalPaise = result.newTotalPaise + handlingFeePaise;
+    await persistOrderCoupon(id, session.userId, result.code, result.discountPaise, finalTotalPaise);
 
     return NextResponse.json({
       ok: true,
       couponCode: result.code,
       discountPaise: result.discountPaise,
-      totalPaise: result.newTotalPaise,
+      handlingFeePaise,
+      totalPaise: finalTotalPaise,
     });
   } catch (err: any) {
     return NextResponse.json(
@@ -237,11 +241,14 @@ export async function DELETE(req: NextRequest, { params }: RouteParams) {
     );
   }
 
-  await persistOrderCoupon(id, session.userId, null, 0, order.subtotal_paise);
+  const handlingFeePaise = getOrderHandlingFeePaise(order);
+  const restoredTotalPaise = order.subtotal_paise + handlingFeePaise;
+  await persistOrderCoupon(id, session.userId, null, 0, restoredTotalPaise);
 
   return NextResponse.json({
     ok: true,
-    totalPaise: order.subtotal_paise,
+    handlingFeePaise,
+    totalPaise: restoredTotalPaise,
     message: 'Coupon removed.',
   });
 }

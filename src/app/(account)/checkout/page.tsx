@@ -52,13 +52,19 @@ export default function CheckoutPage() {
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponError, setCouponError] = useState<string | null>(null);
 
-  // Shadowfax Pincode Serviceability
+  // Shadowfax Pincode Serviceability & Delivery Quote
   const [serviceability, setServiceability] = useState<{
     pincode: string;
+    pickupPincode?: string;
     serviceable: boolean;
     prepaid: boolean;
     cod: boolean;
     estimatedDays: string | null;
+    weightKg?: number;
+    zone?: string;
+    shippingRatePaise?: number;
+    gstPaise?: number;
+    handlingFeePaise?: number;
     message: string;
   } | null>(null);
   const [checkingServiceability, setCheckingServiceability] = useState(false);
@@ -76,7 +82,7 @@ export default function CheckoutPage() {
 
     let cancelled = false;
     setCheckingServiceability(true);
-    fetch(`/api/shipping/shadowfax/serviceability?pincode=${encodeURIComponent(cleanPin)}`)
+    fetch(`/api/shipping/shadowfax/quote?pincode=${encodeURIComponent(cleanPin)}`)
       .then((res) => res.json())
       .then((data) => {
         if (!cancelled && data && typeof data.serviceable === 'boolean') {
@@ -169,6 +175,7 @@ export default function CheckoutPage() {
       } else {
         setAddresses((prev) => [...prev, data.address]);
         setSelectedAddressId(data.address.id);
+        setCreatedOrder(null);
         setShowNewAddressForm(false);
         toast('Address saved with location pin.');
       }
@@ -469,7 +476,17 @@ export default function CheckoutPage() {
   }
 
   const items = cartData?.items || [];
-  const currentTotal = createdOrder ? createdOrder.total_paise : (cartData?.subtotalPaise || 0);
+  const handlingFeePaise = createdOrder
+    ? (createdOrder.handling_fee_paise ??
+        createdOrder.address_snapshot?.delivery_quote?.handling_fee_paise ??
+        serviceability?.handlingFeePaise ??
+        0)
+    : serviceability?.serviceable
+    ? (serviceability.handlingFeePaise || 0)
+    : 0;
+  const currentTotal = createdOrder
+    ? createdOrder.total_paise
+    : Math.max(0, (cartData?.subtotalPaise || 0) + handlingFeePaise);
 
   return (
     <div className="max-w-[900px] mx-auto px-4 sm:px-6 py-6 sm:py-10">
@@ -646,18 +663,24 @@ export default function CheckoutPage() {
               }`}
             >
               {checkingServiceability ? (
-                <span>Checking Shadowfax delivery serviceability for pincode {activePincode}...</span>
+                <span>Calculating Shadowfax delivery &amp; handling fee for pincode {activePincode}...</span>
               ) : serviceability ? (
                 <>
                   <div>
                     <span className="font-semibold block">{serviceability.message}</span>
                     <span className="text-[11px] opacity-80">
-                      Pincode: {serviceability.pincode}
+                      Route: {serviceability.pickupPincode || '560068'} &rarr; {serviceability.pincode}
+                      {serviceability.weightKg ? ` • Weight: ${serviceability.weightKg} kg` : ''}
                       {serviceability.estimatedDays ? ` • Est. Delivery: ${serviceability.estimatedDays} business days` : ''}
                     </span>
                   </div>
                   {serviceability.serviceable && (
-                    <div className="flex items-center gap-2 shrink-0 text-[11px] font-semibold">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0 text-[11px] font-semibold">
+                      {typeof serviceability.handlingFeePaise === 'number' && (
+                        <span className="px-2 py-0.5 rounded bg-white border border-emerald-200 text-emerald-900 tabular-nums">
+                          Handling Fee: {formatINR(serviceability.handlingFeePaise)}
+                        </span>
+                      )}
                       {serviceability.prepaid && (
                         <span className="px-2 py-0.5 rounded bg-white border border-emerald-200 text-emerald-800">
                           Prepaid Supported
@@ -750,6 +773,31 @@ export default function CheckoutPage() {
               <span>Subtotal</span>
               <span className="tabular-nums font-medium text-[var(--ink)]">
                 {formatINR(cartData?.subtotalPaise || 0)}
+              </span>
+            </div>
+
+            <div className="flex justify-between items-start gap-4 text-[var(--ink-muted)]">
+              <div>
+                <span>Handling Fee (Shadowfax Delivery)</span>
+                {serviceability?.serviceable && (
+                  <span className="block text-[10.5px] opacity-80">
+                    {serviceability.pickupPincode || '560068'} &rarr; {serviceability.pincode}
+                    {serviceability.weightKg ? ` • ${serviceability.weightKg} kg` : ''}
+                    {serviceability.zone ? ` • Zone ${serviceability.zone}` : ''}
+                    {typeof serviceability.shippingRatePaise === 'number' && typeof serviceability.gstPaise === 'number'
+                      ? ` (${formatINR(serviceability.shippingRatePaise)} + ${formatINR(serviceability.gstPaise)} GST)`
+                      : ''}
+                  </span>
+                )}
+              </div>
+              <span className="tabular-nums font-medium text-[var(--ink)] shrink-0">
+                {checkingServiceability
+                  ? 'Calculating...'
+                  : handlingFeePaise > 0
+                  ? formatINR(handlingFeePaise)
+                  : activePincode
+                  ? 'Calculated at address'
+                  : 'Select address'}
               </span>
             </div>
 
@@ -867,6 +915,7 @@ export default function CheckoutPage() {
               variant="primary"
               size="lg"
               loading={submitting}
+              disabled={checkingServiceability}
               onClick={handleProceedToPayment}
               className="w-full sm:w-auto px-10 bg-[var(--ink)] hover:bg-black rounded-[2px] font-medium uppercase tracking-wider text-[var(--bg)] cursor-pointer"
             >
@@ -878,6 +927,7 @@ export default function CheckoutPage() {
               variant="primary"
               size="lg"
               loading={submitting}
+              disabled={checkingServiceability}
               onClick={handlePlaceCodOrder}
               className="w-full sm:w-auto px-10 bg-[var(--ink)] hover:bg-black rounded-[2px] font-medium uppercase tracking-wider text-[var(--bg)] cursor-pointer"
             >

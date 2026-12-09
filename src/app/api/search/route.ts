@@ -27,7 +27,10 @@ export async function GET(request: Request) {
       };
     });
 
-    return NextResponse.json({ ok: true, products });
+    return NextResponse.json(
+      { ok: true, products },
+      { headers: { 'Cache-Control': 'no-store, max-age=0' } }
+    );
   } catch {
     return NextResponse.json({ ok: false, products: [] });
   }
