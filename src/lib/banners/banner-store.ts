@@ -15,6 +15,10 @@ export interface SiteBanner {
   created_at: string;
 }
 
+function hasSupabaseAdmin(): boolean {
+  return Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL);
+}
+
 export const inMemoryBanners: SiteBanner[] = [
   {
     id: 'banner-welcome-1',
@@ -22,28 +26,28 @@ export const inMemoryBanners: SiteBanner[] = [
     highlight_text: 'LIMITED PERIOD',
     link_url: '/coconut-oil',
     badge_text: 'BARAKAH EXCLUSIVE',
-    bg_color: '#0F3E2E', // Dark Forest
-    text_color: '#F9F6EE', // Warm Cream
+    bg_color: '#0F3E2E',
+    text_color: '#F9F6EE',
     is_active: true,
     created_at: new Date().toISOString(),
   },
 ];
 
 export async function getAllBanners(): Promise<SiteBanner[]> {
-  try {
-    if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
+  if (hasSupabaseAdmin()) {
+    try {
       const supabase = createAdminClient() as any;
       const { data, error } = await supabase
         .from('site_banners')
         .select('*')
         .order('created_at', { ascending: false });
 
-      if (!error && data && data.length > 0) {
+      if (!error && Array.isArray(data)) {
         return data as SiteBanner[];
       }
+    } catch (err) {
+      console.warn('Supabase site_banners fetch failed, using memory:', err);
     }
-  } catch (err) {
-    console.warn('Supabase site_banners fetch failed, using memory:', err);
   }
 
   return inMemoryBanners;
@@ -51,10 +55,19 @@ export async function getAllBanners(): Promise<SiteBanner[]> {
 
 export async function getActiveBanner(): Promise<SiteBanner | null> {
   const all = await getAllBanners();
-  return all.find((b) => b.is_active) || null;
+  const now = Date.now();
+  return (
+    all.find((b) => {
+      if (!b.is_active) return false;
+      if (b.starts_at && new Date(b.starts_at).getTime() > now) return false;
+      if (b.ends_at && new Date(b.ends_at).getTime() < now) return false;
+      return true;
+    }) || null
+  );
 }
 
 export async function createBanner(data: Partial<SiteBanner>): Promise<SiteBanner> {
+  const now = new Date().toISOString();
   const newBanner: SiteBanner = {
     id: crypto.randomUUID(),
     text: data.text || 'Promotional Announcement',
@@ -64,66 +77,66 @@ export async function createBanner(data: Partial<SiteBanner>): Promise<SiteBanne
     bg_color: data.bg_color || '#0F3E2E',
     text_color: data.text_color || '#F9F6EE',
     is_active: data.is_active !== undefined ? data.is_active : true,
-    starts_at: data.starts_at || new Date().toISOString(),
+    starts_at: data.starts_at || now,
     ends_at: data.ends_at || null,
-    created_at: new Date().toISOString(),
+    created_at: now,
   };
 
-  inMemoryBanners.unshift(newBanner);
+  if (hasSupabaseAdmin()) {
+    const supabase = createAdminClient() as any;
+    const { data: inserted, error } = await supabase
+      .from('site_banners')
+      .insert(newBanner)
+      .select()
+      .single();
 
-  try {
-    if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
-      const supabase = createAdminClient() as any;
-      await supabase.from('site_banners').insert(newBanner);
+    if (error) {
+      throw new Error(error.message || 'Failed to create banner in Supabase');
     }
-  } catch {
-    // fallback
+    return inserted as SiteBanner;
   }
 
+  inMemoryBanners.unshift(newBanner);
   return newBanner;
 }
 
 export async function updateBanner(id: string, data: Partial<SiteBanner>): Promise<SiteBanner | null> {
+  if (hasSupabaseAdmin()) {
+    const supabase = createAdminClient() as any;
+    const { data: updatedRow, error } = await supabase
+      .from('site_banners')
+      .update({ ...data, updated_at: new Date().toISOString() })
+      .eq('id', id)
+      .select()
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(error.message || 'Failed to update banner in Supabase');
+    }
+    return (updatedRow as SiteBanner) || null;
+  }
+
   const idx = inMemoryBanners.findIndex((b) => b.id === id);
   if (idx !== -1) {
     inMemoryBanners[idx] = { ...inMemoryBanners[idx], ...data };
+    return inMemoryBanners[idx];
   }
-
-  try {
-    if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
-      const supabase = createAdminClient() as any;
-      const { data: updatedRow, error } = await supabase
-        .from('site_banners')
-        .update({ ...data, updated_at: new Date().toISOString() })
-        .eq('id', id)
-        .select()
-        .maybeSingle();
-
-      if (!error && updatedRow) {
-        return updatedRow as SiteBanner;
-      }
-    }
-  } catch (err) {
-    console.warn('Supabase site_banners update warning:', err);
-  }
-
-  return idx !== -1 ? inMemoryBanners[idx] : null;
+  return null;
 }
 
 export async function deleteBanner(id: string): Promise<boolean> {
+  if (hasSupabaseAdmin()) {
+    const supabase = createAdminClient() as any;
+    const { error } = await supabase.from('site_banners').delete().eq('id', id);
+    if (error) {
+      throw new Error(error.message || 'Failed to delete banner in Supabase');
+    }
+    return true;
+  }
+
   const idx = inMemoryBanners.findIndex((b) => b.id === id);
   if (idx !== -1) {
     inMemoryBanners.splice(idx, 1);
   }
-
-  try {
-    if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
-      const supabase = createAdminClient() as any;
-      await supabase.from('site_banners').delete().eq('id', id);
-    }
-  } catch {
-    // fallback
-  }
-
   return true;
 }

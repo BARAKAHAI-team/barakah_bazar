@@ -2,10 +2,76 @@ import { SEED_CATEGORIES, SEED_PRODUCTS } from './seed-data';
 import { CatalogCategory, CatalogProduct, FilterParams } from './types';
 import { createPublicClient } from '@/lib/supabase/public';
 
+function hasSupabasePublic(): boolean {
+  return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+}
+
+function mapSupabaseProductRow(p: any, fallbackCategorySlug = 'bridal'): CatalogProduct {
+  const variants = [...(p.product_variants || [])]
+    .filter((v: any) => v.is_active !== false)
+    .sort(
+      (a: any, b: any) =>
+        (a.sort_order ?? 0) - (b.sort_order ?? 0) ||
+        (a.price_paise ?? 0) - (b.price_paise ?? 0)
+    )
+    .map((v: any) => ({
+      id: v.id,
+      product_id: p.id,
+      sku: v.sku,
+      label: v.label,
+      option_values: v.option_values || {},
+      price_paise: v.price_paise,
+      compare_at_price_paise: v.compare_at_price_paise,
+      stock: v.stock,
+      net_quantity: v.net_quantity,
+      net_unit: v.net_unit,
+      is_active: v.is_active,
+    }));
+
+  const images = [...(p.product_images || [])]
+    .sort((a: any, b: any) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+    .map((img: any) => ({
+      id: img.id,
+      variant_id: img.variant_id || null,
+      color: img.color || null,
+      storage_path: img.storage_path,
+      alt: img.alt || p.name,
+      sort_order: img.sort_order || 0,
+      is_primary: img.is_primary || false,
+    }));
+
+  return {
+    id: p.id,
+    category_id: p.category_id,
+    category_slug: p.categories?.slug || fallbackCategorySlug,
+    slug: p.slug,
+    name: p.name,
+    short_description: p.short_description,
+    description: p.description,
+    attributes: p.attributes || {},
+    option_names: p.option_names || [],
+    badge: p.badge,
+    is_active: p.is_active,
+    is_featured: p.is_featured || false,
+    seo_title: p.seo_title,
+    seo_description: p.seo_description,
+    seo_keywords: p.seo_keywords || [],
+    thumbnail_url:
+      p.thumbnail_url ||
+      images.find((img) => img.is_primary)?.storage_path ||
+      images[0]?.storage_path ||
+      null,
+    variants,
+    images,
+    created_at: p.created_at,
+    rating: { avg_rating: 4.8, review_count: 14 },
+  };
+}
+
 // Helper to fetch live products from Supabase
-async function fetchDbProducts(categorySlug?: string): Promise<CatalogProduct[] | null> {
+async function fetchDbProducts(categorySlug?: string, featuredOnly = false): Promise<CatalogProduct[] | null> {
   try {
-    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    if (hasSupabasePublic()) {
       const supabase = createPublicClient() as any;
       let query = supabase
         .from('products')
@@ -17,54 +83,19 @@ async function fetchDbProducts(categorySlug?: string): Promise<CatalogProduct[] 
           product_variants(*),
           product_images(*)
         `)
-        .eq('is_active', true);
+        .eq('is_active', true)
+        .order('created_at', { ascending: false });
 
       if (categorySlug) {
         query = query.eq('categories.slug', categorySlug);
       }
+      if (featuredOnly) {
+        query = query.eq('is_featured', true);
+      }
 
       const { data, error } = await query;
-      if (!error && data && data.length > 0) {
-        return data.map((p: any) => ({
-          id: p.id,
-          category_id: p.category_id,
-          category_slug: p.categories?.slug || categorySlug || 'bridal',
-          slug: p.slug,
-          name: p.name,
-          short_description: p.short_description,
-          description: p.description,
-          attributes: p.attributes || {},
-          option_names: p.option_names || [],
-          badge: p.badge,
-          is_active: p.is_active,
-          is_featured: p.is_featured || false,
-          seo_title: p.seo_title,
-          seo_description: p.seo_description,
-          seo_keywords: p.seo_keywords || [],
-          thumbnail_url: p.thumbnail_url || p.product_images?.find((img: any) => img.is_primary)?.storage_path || null,
-          variants: (p.product_variants || []).map((v: any) => ({
-            id: v.id,
-            product_id: p.id,
-            sku: v.sku,
-            label: v.label,
-            option_values: v.option_values || {},
-            price_paise: v.price_paise,
-            compare_at_price_paise: v.compare_at_price_paise,
-            stock: v.stock,
-            net_quantity: v.net_quantity,
-            net_unit: v.net_unit,
-            is_active: v.is_active,
-          })),
-          images: (p.product_images || []).map((img: any) => ({
-            id: img.id,
-            storage_path: img.storage_path,
-            alt: img.alt || p.name,
-            sort_order: img.sort_order || 0,
-            is_primary: img.is_primary || false,
-          })),
-          created_at: p.created_at,
-          rating: { avg_rating: 4.8, review_count: 14 },
-        }));
+      if (!error && Array.isArray(data)) {
+        return data.map((p: any) => mapSupabaseProductRow(p, categorySlug || 'bridal'));
       }
     }
   } catch (err) {
@@ -73,148 +104,105 @@ async function fetchDbProducts(categorySlug?: string): Promise<CatalogProduct[] 
   return null;
 }
 
-let serverCategoriesCache: CatalogCategory[] | null = null;
-let serverCategoriesCacheExpiresAt = 0;
-const CATEGORIES_CACHE_TTL_MS = 5 * 1000; // 5 seconds fresh server cache
-
 export function invalidateCategoriesCache(): void {
-  serverCategoriesCache = null;
-  serverCategoriesCacheExpiresAt = 0;
+  // No-op kept for backward compatibility; categories are always fetched live from Supabase.
+}
+
+function mapCategoryRow(dbCat: any): CatalogCategory {
+  const seedCat = SEED_CATEGORIES[dbCat.slug];
+  return {
+    id: dbCat.id,
+    slug: dbCat.slug,
+    name: dbCat.name,
+    tagline: dbCat.tagline,
+    description: dbCat.description,
+    accent: dbCat.accent || seedCat?.accent || '#B8892D',
+    eyebrow:
+      dbCat.eyebrow ||
+      (dbCat.slug === 'bridal'
+        ? 'ROYAL ATTIRE & BESPOKE COUTURE'
+        : dbCat.slug === 'naturals'
+        ? 'BOTANICAL WELLNESS & SPICES'
+        : dbCat.slug === 'coconut-oil'
+        ? 'HERITAGE OIL'
+        : dbCat.name.toUpperCase()),
+    imageUrl: dbCat.image_url || seedCat?.imageUrl || null,
+    sort_order: dbCat.sort_order ?? 0,
+    is_active: dbCat.is_active !== undefined ? dbCat.is_active : true,
+    seo_title: dbCat.seo_title,
+    seo_description: dbCat.seo_description,
+  };
 }
 
 export async function getAllCategories(activeOnly = true): Promise<CatalogCategory[]> {
-  const now = Date.now();
-  if (serverCategoriesCache && now < serverCategoriesCacheExpiresAt) {
-    return activeOnly ? serverCategoriesCache.filter((c) => c.is_active !== false) : serverCategoriesCache;
-  }
-
-  const categoriesMap = new Map<string, CatalogCategory>();
-
-  // Add seed categories first
-  Object.values(SEED_CATEGORIES).forEach((cat, idx) => {
-    categoriesMap.set(cat.slug, {
-      ...cat,
-      sort_order: idx + 1,
-      is_active: true,
-      eyebrow:
-        cat.slug === 'bridal'
-          ? 'ROYAL ATTIRE & BESPOKE COUTURE'
-          : cat.slug === 'naturals'
-          ? 'BOTANICAL WELLNESS & SPICES'
-          : 'HERITAGE OIL',
-    });
-  });
-
-  // Query Supabase live categories
   try {
-    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    if (hasSupabasePublic()) {
       const supabase = createPublicClient();
       let query = supabase.from('categories').select('*').order('sort_order', { ascending: true });
       if (activeOnly) {
         query = query.eq('is_active', true);
       }
       const { data, error } = await query;
-      if (!error && data && data.length > 0) {
-        data.forEach((dbCat: any) => {
-          const existing = categoriesMap.get(dbCat.slug);
-          categoriesMap.set(dbCat.slug, {
-            id: dbCat.id,
-            slug: dbCat.slug,
-            name: dbCat.name,
-            tagline: dbCat.tagline,
-            description: dbCat.description,
-            accent: dbCat.accent || existing?.accent || '#B8892D',
-            eyebrow: dbCat.eyebrow || existing?.eyebrow || dbCat.name.toUpperCase(),
-            imageUrl: dbCat.image_url || existing?.imageUrl || null,
-            sort_order: dbCat.sort_order ?? 0,
-            is_active: dbCat.is_active !== undefined ? dbCat.is_active : true,
-            seo_title: dbCat.seo_title,
-            seo_description: dbCat.seo_description,
-          });
-        });
+      if (!error && Array.isArray(data)) {
+        return data.map(mapCategoryRow);
       }
     }
   } catch (err) {
     console.warn('Supabase categories fetch error in data.ts:', err);
   }
 
-  // Also merge with inMemoryCategories from admin-store
-  try {
-    const { inMemoryCategories } = await import('./admin-store');
-    inMemoryCategories.forEach((cat) => {
-      if (!activeOnly || cat.is_active !== false) {
-        categoriesMap.set(cat.slug, { ...cat });
-      }
-    });
-  } catch {
-    // fallback
-  }
-
-  const list = Array.from(categoriesMap.values());
-  list.sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-
-  serverCategoriesCache = list;
-  serverCategoriesCacheExpiresAt = Date.now() + CATEGORIES_CACHE_TTL_MS;
-
+  const list = Object.values(SEED_CATEGORIES).map((cat, idx) => ({
+    ...cat,
+    sort_order: idx + 1,
+    is_active: true,
+    eyebrow:
+      cat.slug === 'bridal'
+        ? 'ROYAL ATTIRE & BESPOKE COUTURE'
+        : cat.slug === 'naturals'
+        ? 'BOTANICAL WELLNESS & SPICES'
+        : 'HERITAGE OIL',
+  }));
   return activeOnly ? list.filter((c) => c.is_active !== false) : list;
 }
 
 export async function getCategoryBySlug(slug: string): Promise<CatalogCategory | null> {
-  // Query Supabase live first
   try {
-    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    if (hasSupabasePublic()) {
       const supabase = createPublicClient() as any;
       const { data, error } = await supabase
         .from('categories')
         .select('*')
         .eq('slug', slug)
         .eq('is_active', true)
-        .single();
+        .maybeSingle();
 
       if (!error && data) {
-        const seedCat = SEED_CATEGORIES[slug];
-        const dbCat = data as any;
-        return {
-          id: dbCat.id,
-          slug: dbCat.slug,
-          name: dbCat.name,
-          tagline: dbCat.tagline,
-          description: dbCat.description,
-          accent: dbCat.accent || seedCat?.accent || '#B8892D',
-          eyebrow:
-            dbCat.eyebrow ||
-            (slug === 'bridal'
-              ? 'ROYAL ATTIRE & BESPOKE COUTURE'
-              : slug === 'naturals'
-              ? 'BOTANICAL WELLNESS & SPICES'
-              : slug === 'coconut-oil'
-              ? 'HERITAGE OIL'
-              : dbCat.name.toUpperCase()),
-          imageUrl: dbCat.image_url || seedCat?.imageUrl || null,
-          sort_order: dbCat.sort_order ?? 0,
-          is_active: dbCat.is_active,
-          seo_title: dbCat.seo_title,
-          seo_description: dbCat.seo_description,
-        };
+        return mapCategoryRow(data);
+      }
+      if (!error && data === null) {
+        return null;
       }
     }
   } catch {
     // fallback
   }
 
-  // Check inMemoryCategories
-  try {
-    const { inMemoryCategories } = await import('./admin-store');
-    const memoryCat = inMemoryCategories.find((c) => c.slug === slug);
-    if (memoryCat && memoryCat.is_active !== false) {
-      return memoryCat;
+  return SEED_CATEGORIES[slug] || null;
+}
+
+export async function listFeaturedProducts(limit = 8): Promise<CatalogProduct[]> {
+  const featured = await fetchDbProducts(undefined, true);
+  if (featured !== null) {
+    if (featured.length > 0) {
+      return featured.slice(0, limit);
     }
-  } catch {
-    // fallback
+    const active = await fetchDbProducts(undefined, false);
+    if (active !== null) {
+      return active.slice(0, limit);
+    }
   }
 
-  // Fallback to seed categories
-  return SEED_CATEGORIES[slug] || null;
+  return SEED_PRODUCTS.filter((p) => p.is_active && p.is_featured).slice(0, limit);
 }
 
 export async function listCategoryProducts(params: FilterParams): Promise<{
@@ -222,19 +210,18 @@ export async function listCategoryProducts(params: FilterParams): Promise<{
   total: number;
   totalPages: number;
 }> {
-  // Query Supabase live products first
   const dbProducts = await fetchDbProducts(params.categorySlug);
-  let items = dbProducts || SEED_PRODUCTS.filter((p) => p.category_slug === params.categorySlug && p.is_active);
+  let items = dbProducts !== null
+    ? dbProducts
+    : SEED_PRODUCTS.filter((p) => p.category_slug === params.categorySlug && p.is_active);
 
-  // Price filter
   if (params.minPrice !== undefined) {
-    items = items.filter((p) => p.variants.some((v) => v.price_paise >= (params.minPrice! * 100)));
+    items = items.filter((p) => p.variants.some((v) => v.price_paise >= params.minPrice! * 100));
   }
   if (params.maxPrice !== undefined) {
-    items = items.filter((p) => p.variants.some((v) => v.price_paise <= (params.maxPrice! * 100)));
+    items = items.filter((p) => p.variants.some((v) => v.price_paise <= params.maxPrice! * 100));
   }
 
-  // Option filters (size, colour, packSize, occasion)
   if (params.size) {
     items = items.filter((p) =>
       p.variants.some((v) => v.option_values['Size']?.toLowerCase() === params.size?.toLowerCase())
@@ -261,7 +248,6 @@ export async function listCategoryProducts(params: FilterParams): Promise<{
     );
   }
 
-  // Sort
   if (params.sort === 'price_asc') {
     items.sort((a, b) => (a.variants[0]?.price_paise || 0) - (b.variants[0]?.price_paise || 0));
   } else if (params.sort === 'price_desc') {
@@ -285,9 +271,8 @@ export async function getProductBySlug(
   categorySlug: string,
   productSlug: string
 ): Promise<CatalogProduct | null> {
-  // Query Supabase directly
   try {
-    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    if (hasSupabasePublic()) {
       const supabase = createPublicClient() as any;
       const { data, error } = await supabase
         .from('products')
@@ -305,53 +290,16 @@ export async function getProductBySlug(
         .maybeSingle();
 
       if (!error && data) {
-        return {
-          id: data.id,
-          category_id: data.category_id,
-          category_slug: data.categories?.slug || categorySlug,
-          slug: data.slug,
-          name: data.name,
-          short_description: data.short_description,
-          description: data.description,
-          attributes: data.attributes || {},
-          option_names: data.option_names || [],
-          badge: data.badge,
-          is_active: data.is_active,
-          is_featured: data.is_featured || false,
-          seo_title: data.seo_title,
-          seo_description: data.seo_description,
-          seo_keywords: data.seo_keywords || [],
-          thumbnail_url: data.thumbnail_url,
-          variants: (data.product_variants || []).map((v: any) => ({
-            id: v.id,
-            product_id: data.id,
-            sku: v.sku,
-            label: v.label,
-            option_values: v.option_values || {},
-            price_paise: v.price_paise,
-            compare_at_price_paise: v.compare_at_price_paise,
-            stock: v.stock,
-            net_quantity: v.net_quantity,
-            net_unit: v.net_unit,
-            is_active: v.is_active,
-          })),
-          images: (data.product_images || []).map((img: any) => ({
-            id: img.id,
-            storage_path: img.storage_path,
-            alt: img.alt || data.name,
-            sort_order: img.sort_order || 0,
-            is_primary: img.is_primary || false,
-          })),
-          created_at: data.created_at,
-          rating: { avg_rating: 4.8, review_count: 14 },
-        };
+        return mapSupabaseProductRow(data, categorySlug);
+      }
+      if (!error && data === null) {
+        return null;
       }
     }
   } catch {
     // fallback
   }
 
-  // Fallback to memory
   const product = SEED_PRODUCTS.find(
     (p) => p.category_slug === categorySlug && p.slug === productSlug && p.is_active
   );
@@ -362,9 +310,8 @@ export async function searchProducts(query: string): Promise<CatalogProduct[]> {
   if (!query || query.trim().length === 0) return [];
   const q = query.toLowerCase().trim();
 
-  // Try live database first
   const dbProducts = await fetchDbProducts();
-  const source = dbProducts || SEED_PRODUCTS;
+  const source = dbProducts !== null ? dbProducts : SEED_PRODUCTS;
 
   return source.filter(
     (p) =>
@@ -378,7 +325,7 @@ export async function searchProducts(query: string): Promise<CatalogProduct[]> {
 
 export async function getProductReviews(productId: string) {
   try {
-    if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    if (hasSupabasePublic()) {
       const supabase = createPublicClient();
       const { data, error } = await supabase
         .from('public_reviews')
@@ -392,7 +339,6 @@ export async function getProductReviews(productId: string) {
     // fallback
   }
 
-  // Demo reviews fallback
   return [
     {
       id: 'rev-1',

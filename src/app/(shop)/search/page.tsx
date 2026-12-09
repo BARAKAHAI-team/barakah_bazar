@@ -5,6 +5,9 @@ import { ProductCard } from '@/components/shop/ProductCard';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { Search, TrendingUp } from 'lucide-react';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 interface SearchPageProps {
   searchParams: Promise<{ q?: string }>;
 }

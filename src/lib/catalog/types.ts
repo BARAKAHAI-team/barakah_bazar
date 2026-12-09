@@ -25,10 +25,13 @@ export interface CatalogVariant {
   net_quantity: number | null;
   net_unit: 'g' | 'ml' | 'piece' | null;
   is_active: boolean;
+  sort_order?: number;
 }
 
 export interface CatalogImage {
   id: string;
+  variant_id?: string | null;
+  color?: string | null;
   storage_path: string | null;
   cloudinary_public_id?: string | null;
   width?: number | null;

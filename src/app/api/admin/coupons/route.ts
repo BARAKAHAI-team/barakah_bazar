@@ -51,7 +51,7 @@ export async function GET() {
           .select('*')
           .order('created_at', { ascending: false });
 
-        if (!error && data && data.length > 0) {
+        if (!error && Array.isArray(data)) {
           return NextResponse.json({ ok: true, coupons: data, count: data.length });
         }
       } catch (err) {
@@ -95,20 +95,20 @@ export async function POST(req: NextRequest) {
     };
 
     if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
-      try {
-        const supabase = createAdminClient() as any;
-        const { data, error } = await supabase
-          .from('coupons')
-          .insert(newCoupon)
-          .select()
-          .single();
+      const supabase = createAdminClient() as any;
+      const { data, error } = await supabase
+        .from('coupons')
+        .insert(newCoupon)
+        .select()
+        .single();
 
-        if (!error && data) {
-          return NextResponse.json({ ok: true, coupon: data }, { status: 201 });
-        }
-      } catch (err) {
-        console.warn('Supabase coupon insert fallback:', err);
+      if (error) {
+        return NextResponse.json(
+          { ok: false, error: { code: 'CREATE_FAILED', message: error.message } },
+          { status: 400 }
+        );
       }
+      return NextResponse.json({ ok: true, coupon: data }, { status: 201 });
     }
 
     inMemoryCoupons.unshift(newCoupon);

@@ -72,6 +72,7 @@ export async function finalizeOrderConfirmation({
         await supabase
           .from('orders')
           .update({
+            payment_method: paymentMethod,
             payment_status: paymentStatus,
             order_status: 'CONFIRMED',
             updated_at: now,

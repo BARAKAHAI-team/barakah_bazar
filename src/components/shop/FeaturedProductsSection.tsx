@@ -8,24 +8,78 @@ import { clientStore } from '@/lib/store';
 import { isUserLoggedIn, redirectToLogin } from '@/lib/auth/require-login';
 import { useToast } from '@/components/ui/Toast';
 import { QuickAddModal, QuickAddProductData, QuickAddVariant } from '@/components/shop/QuickAddModal';
+import { CatalogCategory, CatalogImage, CatalogProduct } from '@/lib/catalog/types';
+import { cleanCategoryName } from '@/lib/catalog/utils';
 
 export interface FeaturedProductItem {
   id: string;
   variantId: string;
   name: string;
   category: string;
-  categorySlug: 'coconut-oil' | 'bridal' | 'naturals';
+  categorySlug: string;
   slug: string;
   pricePaise: number;
   compareAtPricePaise: number;
   rating: number;
   reviewCount: number;
   images: string[];
+  catalogImages?: CatalogImage[];
   highlights?: string;
-  badge?: 'Bestseller' | 'New' | 'Limited' | 'Low stock' | null;
+  badge?: string | null;
   hasVariants?: boolean;
   stock: number;
   variants?: QuickAddVariant[];
+}
+
+function mapCatalogProductToFeatured(
+  p: CatalogProduct,
+  categoryNamesBySlug: Record<string, string>
+): FeaturedProductItem {
+  const variants = p.variants || [];
+  const primaryVariant = variants.find((v) => v.stock > 0) || variants[0];
+  const imgList: string[] = [
+    ...(p.images || [])
+      .slice()
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+      .map((img) => img.storage_path)
+      .filter((path): path is string => Boolean(path)),
+  ];
+  if (imgList.length === 0 && p.thumbnail_url) {
+    imgList.push(p.thumbnail_url);
+  }
+  const maxStock =
+    variants.length > 0 ? Math.max(...variants.map((v) => Number(v.stock) || 0)) : 0;
+
+  return {
+    id: p.id,
+    variantId: primaryVariant?.id || p.id,
+    name: p.name,
+    category: (
+      categoryNamesBySlug[p.category_slug] || p.category_slug.replace(/-/g, ' ')
+    ).toUpperCase(),
+    categorySlug: p.category_slug,
+    slug: p.slug,
+    pricePaise: primaryVariant?.price_paise || 0,
+    compareAtPricePaise: primaryVariant?.compare_at_price_paise || 0,
+    rating: p.rating?.avg_rating ?? 4.8,
+    reviewCount: p.rating?.review_count ?? 0,
+    images: imgList,
+    catalogImages: p.images || [],
+    highlights: p.short_description || undefined,
+    badge: p.badge || null,
+    hasVariants: variants.length > 1,
+    stock: maxStock,
+    variants: variants.map((v) => ({
+      id: v.id,
+      size: v.option_values?.Size || null,
+      color: v.option_values?.Colour || null,
+      packSize: v.option_values?.['Pack size'] || null,
+      label: v.label,
+      pricePaise: v.price_paise,
+      compareAtPricePaise: v.compare_at_price_paise ?? null,
+      stock: v.stock,
+    })),
+  };
 }
 
 export const FEATURED_PRODUCTS_DATA: FeaturedProductItem[] = [
@@ -531,14 +585,37 @@ const FeaturedProductCard: React.FC<{
   );
 };
 
+interface FeaturedProductsSectionProps {
+  initialProducts?: CatalogProduct[];
+  categories?: CatalogCategory[];
+}
+
 // Main Section Component
-export const FeaturedProductsSection: React.FC = () => {
+export const FeaturedProductsSection: React.FC<FeaturedProductsSectionProps> = ({
+  initialProducts,
+  categories,
+}) => {
   const { toast } = useToast();
   const [addingId, setAddingId] = useState<string | null>(null);
   const [addedIds, setAddedIds] = useState<Record<string, boolean>>({});
   const [wishlistedIds, setWishlistedIds] = useState<Record<string, boolean>>({});
   const [modalProduct, setModalProduct] = useState<QuickAddProductData | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+
+  const categoryNamesBySlug = React.useMemo(() => {
+    const map: Record<string, string> = {};
+    (categories || []).forEach((c) => {
+      map[c.slug] = cleanCategoryName(c.name);
+    });
+    return map;
+  }, [categories]);
+
+  const productsToDisplay: FeaturedProductItem[] = React.useMemo(() => {
+    if (Array.isArray(initialProducts)) {
+      return initialProducts.map((p) => mapCatalogProductToFeatured(p, categoryNamesBySlug));
+    }
+    return FEATURED_PRODUCTS_DATA;
+  }, [initialProducts, categoryNamesBySlug]);
 
   const handleOpenQuickAdd = (product: FeaturedProductItem) => {
     if (!isUserLoggedIn()) {
@@ -561,6 +638,16 @@ export const FeaturedProductsSection: React.FC = () => {
       categorySlug: product.categorySlug,
       slug: product.slug,
       image: product.images[0] || '/placeholder.jpg',
+      images:
+        product.catalogImages && product.catalogImages.length > 0
+          ? product.catalogImages
+          : product.images.map((src, idx) => ({
+              id: `feat_${product.id}_${idx}`,
+              storage_path: src,
+              alt: product.name,
+              sort_order: idx,
+              is_primary: idx === 0,
+            })),
       pricePaise: product.pricePaise,
       compareAtPricePaise: product.compareAtPricePaise,
       variants: product.variants || [
@@ -709,7 +796,7 @@ export const FeaturedProductsSection: React.FC = () => {
 
         {/* 1. Grid: Fills Container, 4 Col Desktop, 3 Col Tablet, 2 Col Mobile */}
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5 lg:gap-6">
-          {FEATURED_PRODUCTS_DATA.map((product) => (
+          {productsToDisplay.map((product) => (
             <FeaturedProductCard
               key={product.id}
               product={product}

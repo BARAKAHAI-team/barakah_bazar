@@ -17,7 +17,7 @@ import { Price } from '@/components/ui/Price';
 import { useToast } from '@/components/ui/Toast';
 import { clientStore } from '@/lib/store';
 import { isUserLoggedIn, redirectToLogin } from '@/lib/auth/require-login';
-import { QuickAddModal, QuickAddProductData } from '@/components/shop/QuickAddModal';
+import { QuickAddModal, QuickAddProductData, buildQuickAddProductData } from '@/components/shop/QuickAddModal';
 
 interface DynamicCategoryClientPageProps {
   category: CatalogCategory;
@@ -156,25 +156,7 @@ export const DynamicCategoryClientPage: React.FC<DynamicCategoryClientPageProps>
       return;
     }
 
-    const quickAddData: QuickAddProductData = {
-      id: product.id,
-      name: product.name,
-      categorySlug: product.category_slug,
-      slug: product.slug,
-      image: getProductImage(product, 0),
-      pricePaise: product.variants[0]?.price_paise || 0,
-      compareAtPricePaise: product.variants[0]?.compare_at_price_paise,
-      variants: product.variants.map((v) => ({
-        id: v.id,
-        size: (v.option_values?.['Size'] as string) || (v.option_values?.['size'] as string) || null,
-        color: (v.option_values?.['Colour'] as string) || (v.option_values?.['Color'] as string) || null,
-        packSize: (v.option_values?.['Pack size'] as string) || (v.option_values?.['Volume'] as string) || v.label,
-        label: v.label,
-        pricePaise: v.price_paise,
-        compareAtPricePaise: v.compare_at_price_paise,
-        stock: v.stock,
-      })),
-    };
+    const quickAddData = buildQuickAddProductData(product, getProductImage(product, 0));
     setModalProduct(quickAddData);
     setIsModalOpen(true);
   };

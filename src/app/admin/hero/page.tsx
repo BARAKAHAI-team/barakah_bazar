@@ -12,13 +12,16 @@ import {
   Image as ImageIcon,
   Type,
   Link2,
+  Upload,
 } from 'lucide-react';
 import { HeroSettings, DEFAULT_HERO_SETTINGS } from '@/lib/hero/types';
+import { bufferSelectedFiles, uploadAdminImageFile } from '@/lib/uploads/client-upload';
 
 export default function AdminHeroPage() {
   const [settings, setSettings] = useState<HeroSettings>(DEFAULT_HERO_SETTINGS);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
 
   const showToast = (message: string, type: 'success' | 'error' = 'success') => {
@@ -73,6 +76,24 @@ export default function AdminHeroPage() {
   const handleReset = () => {
     if (confirm('Reset hero settings to default brand copy?')) {
       setSettings(DEFAULT_HERO_SETTINGS);
+    }
+  };
+
+  const handleHeroImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const inputEl = e.currentTarget;
+    const files = await bufferSelectedFiles(inputEl.files);
+    inputEl.value = '';
+    if (files.length === 0) return;
+
+    setUploadingImage(true);
+    try {
+      const uploaded = await uploadAdminImageFile(files[0], 'barakah_hero');
+      setSettings((prev) => ({ ...prev, imageUrl: uploaded.secure_url }));
+      showToast('Hero image uploaded to Cloudinary! Click Save & Publish to apply live.', 'success');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to upload hero image', 'error');
+    } finally {
+      setUploadingImage(false);
     }
   };
 
@@ -268,18 +289,31 @@ export default function AdminHeroPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-stone-700 mb-1">
-                Hero Image URL
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <label className="block text-xs font-semibold text-stone-700 m-0">
+                  Hero Image URL
+                </label>
+                <label className="inline-flex items-center gap-1.5 bg-[#0F3E2E] hover:bg-[#16503c] text-white px-3 py-1.5 rounded text-[11px] font-bold uppercase tracking-wider cursor-pointer shadow-2xs transition-colors">
+                  <Upload size={13} />
+                  <span>{uploadingImage ? 'Uploading...' : 'Upload via Cloudinary'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={uploadingImage}
+                    onChange={handleHeroImageUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
               <input
                 type="text"
                 value={settings.imageUrl}
                 onChange={(e) => setSettings({ ...settings, imageUrl: e.target.value })}
-                placeholder="e.g. /images/home/barakah_hero_new.jpg or https://..."
+                placeholder="e.g. /images/home/barakah_hero_new.jpg or Cloudinary URL"
                 className="w-full px-3 py-2 text-xs bg-[#FAF7F2] border border-[#EADFC8] rounded focus:bg-white focus:border-[#b98725] outline-hidden font-mono text-[11px]"
               />
               <span className="text-[10px] text-stone-400 mt-0.5 block">
-                Local public path (e.g. <code>/images/home/...</code>) or any external image URL.
+                Upload directly to Cloudinary CDN or paste any image path / URL.
               </span>
             </div>
 

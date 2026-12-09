@@ -6,7 +6,8 @@ import { NaturalsClientPage } from '@/components/shop/NaturalsClientPage';
 import { CoconutOilClientPage } from '@/components/shop/CoconutOilClientPage';
 import { DynamicCategoryClientPage } from '@/components/shop/DynamicCategoryClientPage';
 
-export const revalidate = 300;
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 interface PageProps {
   params: Promise<{ category: string }>;
@@ -85,11 +86,11 @@ export default async function CategoryPage({ params }: PageProps) {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbsJsonLd) }}
       />
       {slug === 'bridal' ? (
-        <BridalClientPage initialProducts={products} />
+        <BridalClientPage category={category} initialProducts={products} />
       ) : slug === 'naturals' ? (
-        <NaturalsClientPage initialProducts={products} />
+        <NaturalsClientPage category={category} initialProducts={products} />
       ) : slug === 'coconut-oil' ? (
-        <CoconutOilClientPage initialProducts={products} />
+        <CoconutOilClientPage category={category} initialProducts={products} />
       ) : (
         <DynamicCategoryClientPage category={category} initialProducts={products} />
       )}

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAllAdminCategories, createAdminCategory } from '@/lib/catalog/admin-store';
 import { invalidateCategoriesCache } from '@/lib/catalog/data';
+import { revalidateStorefront } from '@/lib/cache/revalidate-storefront';
 import { z } from 'zod';
 
 const createCategorySchema = z.object({
@@ -42,6 +43,7 @@ export async function POST(req: NextRequest) {
 
     const created = await createAdminCategory(parsed.data);
     invalidateCategoriesCache();
+    revalidateStorefront({ categorySlug: created.slug });
     return NextResponse.json({ ok: true, category: created }, { status: 201 });
   } catch (err: any) {
     return NextResponse.json(

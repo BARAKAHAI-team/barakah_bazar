@@ -3,6 +3,7 @@ import { memoryOrders } from '../route';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getShipmentByOrderId } from '@/lib/shipping/shipment-store';
 import { resolveOrderPaymentMethod } from '@/lib/orders/payment-helpers';
+import { getOrderDeliveryQuote, getOrderHandlingFeePaise } from '@/lib/shipping/shadowfax';
 
 function getSessionUser(req: NextRequest) {
   const cookie = req.cookies.get('bz_session');
@@ -68,7 +69,7 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
             .limit(1),
         ]);
 
-        const shipment = getShipmentByOrderId(dbOrder.id);
+        const shipment = await getShipmentByOrderId(dbOrder.id);
 
         const formatted = {
           id: dbOrder.id,
@@ -78,6 +79,8 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
           notify_phone: dbOrder.notify_phone,
           notify_email: dbOrder.notify_email,
           subtotal_paise: dbOrder.subtotal_paise,
+          handling_fee_paise: getOrderHandlingFeePaise(dbOrder),
+          delivery_quote: getOrderDeliveryQuote(dbOrder),
           coupon_code: dbOrder.coupon_code,
           discount_paise: dbOrder.discount_paise,
           total_paise: dbOrder.total_paise,
@@ -132,8 +135,10 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
     ok: true,
     order: {
       ...order,
+      handling_fee_paise: getOrderHandlingFeePaise(order),
+      delivery_quote: getOrderDeliveryQuote(order),
       payment_method: resolveOrderPaymentMethod(order),
-      shipment: getShipmentByOrderId(order.id),
+      shipment: await getShipmentByOrderId(order.id),
     },
   });
 }

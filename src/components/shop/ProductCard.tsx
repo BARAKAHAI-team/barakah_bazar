@@ -10,7 +10,7 @@ import { Price } from '@/components/ui/Price';
 import { useToast } from '@/components/ui/Toast';
 import { clientStore } from '@/lib/store';
 import { isUserLoggedIn, redirectToLogin } from '@/lib/auth/require-login';
-import { QuickAddModal, QuickAddProductData } from '@/components/shop/QuickAddModal';
+import { QuickAddModal, QuickAddProductData, buildQuickAddProductData } from '@/components/shop/QuickAddModal';
 
 export interface ProductCardProps {
   product: CatalogProduct;
@@ -205,25 +205,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) 
     }
   };
 
-  const quickAddData: QuickAddProductData = {
-    id: product.id,
-    name: product.name,
-    categorySlug: product.category_slug,
-    slug: product.slug,
-    image: primaryImage || '/placeholder.jpg',
-    pricePaise: primaryVariant.price_paise,
-    compareAtPricePaise: primaryVariant.compare_at_price_paise,
-    variants: product.variants.map((v) => ({
-      id: v.id,
-      size: v.option_values?.['Size'] || v.option_values?.['size'] || null,
-      color: v.option_values?.['Colour'] || v.option_values?.['Color'] || v.option_values?.['colour'] || null,
-      packSize: v.option_values?.['Pack size'] || v.option_values?.['Pack Size'] || null,
-      label: v.label,
-      pricePaise: v.price_paise,
-      compareAtPricePaise: v.compare_at_price_paise,
-      stock: v.stock,
-    })),
-  };
+  const quickAddData: QuickAddProductData = buildQuickAddProductData(
+    product,
+    primaryImage || '/placeholder.jpg'
+  );
 
   return (
     <>

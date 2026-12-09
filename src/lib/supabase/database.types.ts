@@ -171,6 +171,7 @@ export interface Database {
           id: string;
           product_id: string;
           variant_id: string | null;
+          color: string | null;
           storage_path: string | null;
           alt: string;
           sort_order: number;
@@ -181,6 +182,7 @@ export interface Database {
           id?: string;
           product_id: string;
           variant_id?: string | null;
+          color?: string | null;
           storage_path?: string | null;
           alt?: string;
           sort_order?: number;
@@ -191,6 +193,7 @@ export interface Database {
           id?: string;
           product_id?: string;
           variant_id?: string | null;
+          color?: string | null;
           storage_path?: string | null;
           alt?: string;
           sort_order?: number;
@@ -415,8 +418,9 @@ export interface Database {
           coupon_code: string | null;
           discount_paise: number;
           total_paise: number;
+          payment_method: 'RAZORPAY' | 'COD';
           payment_status: 'PENDING' | 'PAID';
-          order_status: 'PENDING_PAYMENT' | 'CONFIRMED' | 'DELIVERED';
+          order_status: 'PENDING_PAYMENT' | 'CONFIRMED' | 'PROCESSING' | 'DELIVERED' | 'CANCELLED';
           created_at: string;
           updated_at: string;
         };
@@ -431,8 +435,9 @@ export interface Database {
           coupon_code?: string | null;
           discount_paise?: number;
           total_paise: number;
+          payment_method?: 'RAZORPAY' | 'COD';
           payment_status?: 'PENDING' | 'PAID';
-          order_status?: 'PENDING_PAYMENT' | 'CONFIRMED' | 'DELIVERED';
+          order_status?: 'PENDING_PAYMENT' | 'CONFIRMED' | 'PROCESSING' | 'DELIVERED' | 'CANCELLED';
           created_at?: string;
           updated_at?: string;
         };
@@ -447,8 +452,9 @@ export interface Database {
           coupon_code?: string | null;
           discount_paise?: number;
           total_paise?: number;
+          payment_method?: 'RAZORPAY' | 'COD';
           payment_status?: 'PENDING' | 'PAID';
-          order_status?: 'PENDING_PAYMENT' | 'CONFIRMED' | 'DELIVERED';
+          order_status?: 'PENDING_PAYMENT' | 'CONFIRMED' | 'PROCESSING' | 'DELIVERED' | 'CANCELLED';
           created_at?: string;
           updated_at?: string;
         };
@@ -674,6 +680,66 @@ export interface Database {
           is_active?: boolean;
           starts_at?: string;
           ends_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      site_settings: {
+        Row: {
+          key: string;
+          value: Json;
+          updated_at: string;
+        };
+        Insert: {
+          key: string;
+          value: Json;
+          updated_at?: string;
+        };
+        Update: {
+          key?: string;
+          value?: Json;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      shipments: {
+        Row: {
+          id: string;
+          order_id: string;
+          provider: string;
+          provider_order_id: string | null;
+          tracking_url: string | null;
+          status: string;
+          last_error: string | null;
+          attempts: number;
+          raw_payload: Json | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          order_id: string;
+          provider?: string;
+          provider_order_id?: string | null;
+          tracking_url?: string | null;
+          status?: string;
+          last_error?: string | null;
+          attempts?: number;
+          raw_payload?: Json | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          order_id?: string;
+          provider?: string;
+          provider_order_id?: string | null;
+          tracking_url?: string | null;
+          status?: string;
+          last_error?: string | null;
+          attempts?: number;
+          raw_payload?: Json | null;
           created_at?: string;
           updated_at?: string;
         };

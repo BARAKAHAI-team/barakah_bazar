@@ -17,6 +17,7 @@ import { useToast } from '@/components/ui/Toast';
 import { clientStore } from '@/lib/store';
 import { isUserLoggedIn, redirectToLogin, clearClientAuthHint } from '@/lib/auth/require-login';
 import { SITE_CONFIG } from '@/lib/config/site';
+import { getGalleryImagesForSelection } from '@/lib/catalog/variant-builder';
 
 export interface ProductDetailClientProps {
   product: CatalogProduct;
@@ -66,11 +67,23 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
     new Set(product.variants.map((v) => v.option_values['Pack size']).filter(Boolean))
   );
 
+  // Build Colour -> Hex lookup from variants
+  const colourHexMap = new Map<string, string>();
+  for (const v of product.variants) {
+    const col = v.option_values['Colour'];
+    const hex = v.option_values['ColourHex'];
+    if (col && hex && !colourHexMap.has(col)) {
+      colourHexMap.set(col, hex);
+    }
+  }
+
   const handleSizeChange = (newSize: string) => {
     const currentColor = selectedVariant.option_values['Colour'];
     const matched =
       product.variants.find(
-        (v) => v.option_values['Size'] === newSize && v.option_values['Colour'] === currentColor
+        (v) =>
+          v.option_values['Size'] === newSize &&
+          (!currentColor || v.option_values['Colour'] === currentColor)
       ) ||
       product.variants.find((v) => v.option_values['Size'] === newSize) ||
       product.variants[0];
@@ -85,19 +98,28 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
     const currentSize = selectedVariant.option_values['Size'];
     const matched =
       product.variants.find(
-        (v) => v.option_values['Colour'] === newColour && v.option_values['Size'] === currentSize
+        (v) =>
+          v.option_values['Colour'] === newColour &&
+          (!currentSize || v.option_values['Size'] === currentSize)
       ) ||
       product.variants.find((v) => v.option_values['Colour'] === newColour) ||
       product.variants[0];
 
     setSelectedVariant(matched);
+    setSelectedImageIndex(0);
     if (quantity > matched.stock && matched.stock > 0) {
       setQuantity(matched.stock);
     }
   };
 
   const handlePackSizeChange = (newPack: string) => {
+    const currentColor = selectedVariant.option_values['Colour'];
     const matched =
+      product.variants.find(
+        (v) =>
+          v.option_values['Pack size'] === newPack &&
+          (!currentColor || v.option_values['Colour'] === currentColor)
+      ) ||
       product.variants.find((v) => v.option_values['Pack size'] === newPack) ||
       product.variants[0];
     setSelectedVariant(matched);
@@ -201,7 +223,12 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
     }
   };
 
-  const currentImage = product.images[selectedImageIndex] || product.images[0];
+  const galleryImages = getGalleryImagesForSelection(
+    product.images,
+    selectedVariant.option_values?.['Colour'] || null,
+    selectedVariant.id
+  );
+  const currentImage = galleryImages[selectedImageIndex] || galleryImages[0] || product.images[0];
   const imageUrl = currentImage?.storage_path;
 
   return (
@@ -243,9 +270,9 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
           )}
 
           {/* Thumbnails if multiple images */}
-          {product.images.length > 1 && (
-            <div className="flex gap-3">
-              {product.images.map((img, idx) => (
+          {galleryImages.length > 1 && (
+            <div className="flex flex-wrap gap-3">
+              {galleryImages.map((img, idx) => (
                 <button
                   key={img.id}
                   type="button"
@@ -281,7 +308,9 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
                   ? 'Barakah Bridal Collections'
                   : product.category_slug === 'naturals'
                   ? 'Barakah Naturals'
-                  : 'Barakah Kerala Pure Coconut Oil'}
+                  : product.category_slug === 'coconut-oil'
+                  ? 'Barakah Kerala Pure Coconut Oil'
+                  : product.category_slug.replace(/-/g, ' ')}
               </span>
               {product.badge && <Badge variant="neutral">{product.badge}</Badge>}
             </div>
@@ -326,9 +355,31 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
             )}
           </div>
 
-          {/* Bridal Option Pickers: Size & Colour */}
-          {isBridal && (
+          {/* Universal Option Pickers: Size, Colour, Pack Size, or Generic Variant */}
+          {(sizes.length > 0 || colours.length > 0 || packSizes.length > 0 || product.variants.length > 1) && (
             <div className="space-y-5">
+              {colours.length > 0 && (
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--ink)] block mb-2">
+                    Select Colour:{' '}
+                    <span className="font-normal text-[var(--ink-muted)]">
+                      {selectedVariant.option_values['Colour'] || colours[0]}
+                    </span>
+                  </span>
+                  <div className="flex flex-wrap gap-3">
+                    {colours.map((c) => (
+                      <Swatch
+                        key={c}
+                        name={c}
+                        colorHex={colourHexMap.get(c)}
+                        selected={selectedVariant.option_values['Colour'] === c}
+                        onClick={() => handleColourChange(c)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {sizes.length > 0 && (
                 <div>
                   <div className="flex items-center justify-between mb-2">
@@ -348,10 +399,11 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
                   <OptionPicker
                     label="Size"
                     options={sizes.map((s) => {
+                      const currentColour = selectedVariant.option_values['Colour'];
                       const v = product.variants.find(
                         (varItem) =>
                           varItem.option_values['Size'] === s &&
-                          varItem.option_values['Colour'] === selectedVariant.option_values['Colour']
+                          (!currentColour || varItem.option_values['Colour'] === currentColour)
                       );
                       return {
                         value: s,
@@ -364,44 +416,50 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
                 </div>
               )}
 
-              {colours.length > 0 && (
+              {packSizes.length > 0 && (
                 <div>
                   <span className="text-xs font-bold uppercase tracking-wider text-[var(--ink)] block mb-2">
-                    Select Colour
+                    Select Pack Size
                   </span>
-                  <div className="flex flex-wrap gap-3">
-                    {colours.map((c) => (
-                      <Swatch
-                        key={c}
-                        name={c}
-                        selected={selectedVariant.option_values['Colour'] === c}
-                        onClick={() => handleColourChange(c)}
-                      />
-                    ))}
-                  </div>
+                  <OptionPicker
+                    label="Pack Size"
+                    options={packSizes.map((ps) => {
+                      const currentColour = selectedVariant.option_values['Colour'];
+                      const v = product.variants.find(
+                        (varItem) =>
+                          varItem.option_values['Pack size'] === ps &&
+                          (!currentColour || varItem.option_values['Colour'] === currentColour)
+                      );
+                      return {
+                        value: ps,
+                        soldOut: v ? v.stock === 0 : false,
+                      };
+                    })}
+                    selectedValue={selectedVariant.option_values['Pack size'] || packSizes[0]}
+                    onChange={handlePackSizeChange}
+                  />
                 </div>
               )}
-            </div>
-          )}
 
-          {/* Naturals / Oil: Pack Size Picker */}
-          {!isBridal && packSizes.length > 0 && (
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-[var(--ink)] block mb-2">
-                Select Pack Size
-              </span>
-              <OptionPicker
-                label="Pack Size"
-                options={packSizes.map((ps) => {
-                  const v = product.variants.find((varItem) => varItem.option_values['Pack size'] === ps);
-                  return {
-                    value: ps,
-                    soldOut: v ? v.stock === 0 : false,
-                  };
-                })}
-                selectedValue={selectedVariant.option_values['Pack size'] || packSizes[0]}
-                onChange={handlePackSizeChange}
-              />
+              {sizes.length === 0 && colours.length === 0 && packSizes.length === 0 && product.variants.length > 1 && (
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--ink)] block mb-2">
+                    Select Option
+                  </span>
+                  <OptionPicker
+                    label="Option"
+                    options={product.variants.map((v) => ({
+                      value: v.label,
+                      soldOut: v.stock === 0,
+                    }))}
+                    selectedValue={selectedVariant.label}
+                    onChange={(labelVal) => {
+                      const matched = product.variants.find((v) => v.label === labelVal) || product.variants[0];
+                      setSelectedVariant(matched);
+                    }}
+                  />
+                </div>
+              )}
             </div>
           )}
 

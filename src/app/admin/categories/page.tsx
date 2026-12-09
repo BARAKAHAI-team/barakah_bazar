@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import clsx from 'clsx';
 import {
   Layers,
   Plus,
@@ -14,10 +15,22 @@ import {
   RefreshCw,
   FolderPlus,
   AlertCircle,
-  Copy,
-  Check,
   Eye,
+  Upload,
+  SlidersHorizontal,
+  Save,
+  Sparkles,
 } from 'lucide-react';
+import {
+  CardAspectRatio,
+  CategoryImageFit,
+  CategoryImagePosition,
+  CollectionsDisplaySettings,
+  DEFAULT_COLLECTIONS_DISPLAY,
+  resolveCategoryCardFrame,
+} from '@/lib/catalog/collections-display-shared';
+import { bufferSelectedFiles, uploadAdminImageFile } from '@/lib/uploads/client-upload';
+import { CategoryCardImage } from '@/components/shop/CategoryCardImage';
 
 interface CategoryItem {
   id: string;
@@ -51,7 +64,6 @@ export default function AdminCategoriesPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<CategoryItem | null>(null);
   const [saving, setSaving] = useState(false);
-  const [sqlCopied, setSqlCopied] = useState(false);
   const [toastMsg, setToastMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
   // Form fields
@@ -66,6 +78,16 @@ export default function AdminCategoriesPage() {
   const [formIsActive, setFormIsActive] = useState(true);
   const [formSeoTitle, setFormSeoTitle] = useState('');
   const [formSeoDesc, setFormSeoDesc] = useState('');
+  const [formImageFit, setFormImageFit] = useState<CategoryImageFit>('contain');
+  const [formImagePosition, setFormImagePosition] = useState<CategoryImagePosition>('top');
+  const [uploadingImage, setUploadingImage] = useState(false);
+
+  // Storefront Collection Display & Framing Settings
+  const [displaySettings, setDisplaySettings] = useState<CollectionsDisplaySettings>(
+    DEFAULT_COLLECTIONS_DISPLAY
+  );
+  const [savingDisplay, setSavingDisplay] = useState(false);
+  const [displayPanelOpen, setDisplayPanelOpen] = useState(false);
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
     setToastMsg({ text, type });
@@ -75,12 +97,20 @@ export default function AdminCategoriesPage() {
   const fetchCategories = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/categories');
-      const data = await res.json();
-      if (data.ok && Array.isArray(data.categories)) {
-        setCategories(data.categories);
+      const [catRes, displayRes] = await Promise.all([
+        fetch('/api/admin/categories'),
+        fetch('/api/admin/categories/display'),
+      ]);
+      const [catData, displayData] = await Promise.all([catRes.json(), displayRes.json()]);
+
+      if (catData.ok && Array.isArray(catData.categories)) {
+        setCategories(catData.categories);
       } else {
-        showToast(data.error?.message || 'Failed to load categories', 'error');
+        showToast(catData.error?.message || 'Failed to load categories', 'error');
+      }
+
+      if (displayData.ok && displayData.settings) {
+        setDisplaySettings(displayData.settings);
       }
     } catch {
       showToast('Network error while loading categories', 'error');
@@ -106,10 +136,13 @@ export default function AdminCategoriesPage() {
     setFormIsActive(true);
     setFormSeoTitle('');
     setFormSeoDesc('');
+    setFormImageFit(displaySettings.defaultImageFit || 'contain');
+    setFormImagePosition(displaySettings.defaultImagePosition || 'top');
     setModalOpen(true);
   };
 
   const openEditModal = (cat: CategoryItem) => {
+    const pref = displaySettings.bySlug?.[cat.slug];
     setEditingCategory(cat);
     setFormName(cat.name);
     setFormSlug(cat.slug);
@@ -122,6 +155,8 @@ export default function AdminCategoriesPage() {
     setFormIsActive(cat.is_active !== false);
     setFormSeoTitle(cat.seo_title || '');
     setFormSeoDesc(cat.seo_description || '');
+    setFormImageFit(pref?.imageFit || displaySettings.defaultImageFit || 'contain');
+    setFormImagePosition(pref?.imagePosition || displaySettings.defaultImagePosition || 'top');
     setModalOpen(true);
   };
 
@@ -177,6 +212,28 @@ export default function AdminCategoriesPage() {
 
       const data = await res.json();
       if (res.ok && data.ok) {
+        const finalSlug = (data.category?.slug || formSlug).trim();
+        // Persist per-category framing preferences in site_settings alongside category record
+        try {
+          const dispRes = await fetch('/api/admin/categories/display', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              slugPref: {
+                slug: finalSlug,
+                imageFit: formImageFit,
+                imagePosition: formImagePosition,
+              },
+            }),
+          });
+          const dispJson = await dispRes.json();
+          if (dispRes.ok && dispJson.ok && dispJson.settings) {
+            setDisplaySettings(dispJson.settings);
+          }
+        } catch {
+          // Non-blocking fallback: defaults remain valid
+        }
+
         showToast(
           editingCategory ? `Category "${formName}" updated!` : `Category "${formName}" created!`,
           'success'
@@ -185,7 +242,7 @@ export default function AdminCategoriesPage() {
         fetchCategories();
         if (typeof window !== 'undefined') {
           try {
-            localStorage.removeItem('bz_nav_categories_cache_v4');
+            localStorage.removeItem('bz_nav_categories_cache_v5');
           } catch {}
           window.dispatchEvent(new Event('bz_categories_updated'));
         }
@@ -196,6 +253,54 @@ export default function AdminCategoriesPage() {
       showToast('Network error while saving category', 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSaveDisplaySettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingDisplay(true);
+    try {
+      const res = await fetch('/api/admin/categories/display', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          eyebrow: displaySettings.eyebrow,
+          title: displaySettings.title,
+          subtitle: displaySettings.subtitle,
+          cardAspectRatio: displaySettings.cardAspectRatio,
+          defaultImageFit: displaySettings.defaultImageFit,
+          defaultImagePosition: displaySettings.defaultImagePosition,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok && data.settings) {
+        setDisplaySettings(data.settings);
+        showToast('Homepage collections layout & framing saved!', 'success');
+      } else {
+        showToast(data.error?.message || 'Failed to save display settings', 'error');
+      }
+    } catch {
+      showToast('Network error while saving display settings', 'error');
+    } finally {
+      setSavingDisplay(false);
+    }
+  };
+
+  const handleCategoryImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const inputEl = e.currentTarget;
+    const files = await bufferSelectedFiles(inputEl.files);
+    inputEl.value = '';
+    if (files.length === 0) return;
+
+    setUploadingImage(true);
+    try {
+      const uploaded = await uploadAdminImageFile(files[0], 'barakah_categories');
+      setFormImageUrl(uploaded.secure_url);
+      showToast('Collection image uploaded to Cloudinary!', 'success');
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to upload collection image', 'error');
+    } finally {
+      setUploadingImage(false);
     }
   };
 
@@ -214,7 +319,7 @@ export default function AdminCategoriesPage() {
         fetchCategories();
         if (typeof window !== 'undefined') {
           try {
-            localStorage.removeItem('bz_nav_categories_cache_v4');
+            localStorage.removeItem('bz_nav_categories_cache_v5');
           } catch {}
           window.dispatchEvent(new Event('bz_categories_updated'));
         }
@@ -241,7 +346,7 @@ export default function AdminCategoriesPage() {
         showToast(`Category is now ${newStatus ? 'Active' : 'Hidden'}`, 'success');
         if (typeof window !== 'undefined') {
           try {
-            localStorage.removeItem('bz_nav_categories_cache_v4');
+            localStorage.removeItem('bz_nav_categories_cache_v5');
           } catch {}
           window.dispatchEvent(new Event('bz_categories_updated'));
         }
@@ -255,14 +360,6 @@ export default function AdminCategoriesPage() {
     const q = search.toLowerCase();
     return c.name.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q);
   });
-
-  const sqlCode = `ALTER TABLE public.categories DROP CONSTRAINT IF EXISTS categories_slug_check;`;
-
-  const copySql = () => {
-    navigator.clipboard.writeText(sqlCode);
-    setSqlCopied(true);
-    setTimeout(() => setSqlCopied(false), 2000);
-  };
 
   return (
     <div className="p-4 sm:p-8 max-w-7xl mx-auto">
@@ -294,11 +391,24 @@ export default function AdminCategoriesPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setDisplayPanelOpen((prev) => !prev)}
+            className={clsx(
+              'inline-flex items-center gap-2 px-3.5 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wider border transition-colors cursor-pointer whitespace-nowrap shrink-0',
+              displayPanelOpen
+                ? 'bg-[#FAF7F0] border-[#B98725] text-[#8A641A]'
+                : 'bg-white border-[#E8DCC2] text-[#16140F] hover:bg-[#FAF7F0]'
+            )}
+          >
+            <SlidersHorizontal size={15} className="shrink-0" />
+            <span>Homepage Layout &amp; Framing</span>
+          </button>
           <button
             type="button"
             onClick={fetchCategories}
-            className="p-2.5 bg-white border border-[#E8DCC2] text-[#786F5E] hover:text-[#16140F] rounded-lg shadow-2xs hover:bg-[#FAF7F0] transition-colors"
+            className="p-2.5 bg-white border border-[#E8DCC2] text-[#786F5E] hover:text-[#16140F] rounded-lg shadow-2xs hover:bg-[#FAF7F0] transition-colors shrink-0 cursor-pointer"
             title="Refresh"
           >
             <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
@@ -306,41 +416,146 @@ export default function AdminCategoriesPage() {
           <button
             type="button"
             onClick={openCreateModal}
-            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0F3E2E] hover:bg-[#16503c] text-white rounded-lg text-xs font-bold uppercase tracking-wider shadow-sm transition-all cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#0F3E2E] hover:bg-[#16503c] text-white rounded-lg text-xs font-bold uppercase tracking-wider shadow-sm transition-all cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Plus size={16} />
+            <Plus size={16} className="shrink-0" />
             <span>Add Collection</span>
           </button>
         </div>
       </div>
 
-      {/* Database Setup Helper Box */}
-      <div className="mb-6 p-4 rounded-xl border border-[#E8DCC2] bg-[#FAF7F0] flex flex-col md:flex-row items-start md:items-center justify-between gap-3 shadow-2xs">
-        <div className="flex items-start gap-3">
-          <div className="p-2 rounded-lg bg-[#B98725]/10 text-[#8A641A] mt-0.5">
-            <AlertCircle size={18} />
-          </div>
-          <div>
-            <h4 className="text-xs font-bold text-[#16140F] uppercase tracking-wider mb-0.5">
-              Supabase Dynamic Category Constraint Tip
-            </h4>
-            <p className="text-xs text-[#786F5E] leading-relaxed m-0">
-              Categories added here work instantly in memory. If your Supabase SQL editor has an old check constraint, run this 1-line SQL in your Supabase SQL Editor:
-            </p>
-            <code className="inline-block mt-1 px-2 py-0.5 bg-white border border-[#E8DCC2] rounded text-[11px] font-mono text-[#0F3E2E]">
-              {sqlCode}
-            </code>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={copySql}
-          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-[#E8DCC2] hover:bg-[#F2ECE1] text-[#16140F] rounded-md text-xs font-semibold shadow-2xs transition-colors"
+      {/* Storefront Collections Layout & Uncropped Framing Controls */}
+      {displayPanelOpen && (
+        <form
+          onSubmit={handleSaveDisplaySettings}
+          className="mb-6 p-5 bg-white rounded-xl border border-[#E8DCC2] shadow-sm space-y-4"
         >
-          {sqlCopied ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
-          <span>{sqlCopied ? 'Copied SQL!' : 'Copy SQL'}</span>
-        </button>
-      </div>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#F0E8D5]">
+            <div>
+              <h3 className="font-serif text-base font-bold text-[#16140F] m-0 flex items-center gap-2">
+                <Sparkles size={16} className="text-[#B98725]" />
+                <span>Homepage Collections Section &amp; Global Framing</span>
+              </h3>
+              <p className="text-xs text-[#786F5E] m-0 mt-0.5">
+                Customize the section heading, card aspect ratio, and default image fit so uploaded images are never unexpectedly trimmed.
+              </p>
+            </div>
+            <button
+              type="submit"
+              disabled={savingDisplay}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0F3E2E] hover:bg-[#16503c] text-white rounded-lg text-xs font-bold uppercase tracking-wider shadow-xs cursor-pointer shrink-0 disabled:opacity-60"
+            >
+              {savingDisplay ? <RefreshCw size={13} className="animate-spin" /> : <Save size={13} />}
+              <span>{savingDisplay ? 'Saving...' : 'Save Layout Settings'}</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#554E41] mb-1">
+                Section Eyebrow
+              </label>
+              <input
+                type="text"
+                value={displaySettings.eyebrow}
+                onChange={(e) =>
+                  setDisplaySettings((prev) => ({ ...prev, eyebrow: e.target.value }))
+                }
+                className="w-full px-3 py-2 border border-[#E8DCC2] rounded-lg text-xs text-[#16140F]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#554E41] mb-1">
+                Section Heading
+              </label>
+              <input
+                type="text"
+                value={displaySettings.title}
+                onChange={(e) =>
+                  setDisplaySettings((prev) => ({ ...prev, title: e.target.value }))
+                }
+                className="w-full px-3 py-2 border border-[#E8DCC2] rounded-lg text-xs text-[#16140F]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#554E41] mb-1">
+                Section Subtitle (Optional Override)
+              </label>
+              <input
+                type="text"
+                placeholder="Auto-generates from collection count if blank"
+                value={displaySettings.subtitle}
+                onChange={(e) =>
+                  setDisplaySettings((prev) => ({ ...prev, subtitle: e.target.value }))
+                }
+                className="w-full px-3 py-2 border border-[#E8DCC2] rounded-lg text-xs text-[#16140F]"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#554E41] mb-1">
+                Card Frame Aspect Ratio
+              </label>
+              <select
+                value={displaySettings.cardAspectRatio}
+                onChange={(e) =>
+                  setDisplaySettings((prev) => ({
+                    ...prev,
+                    cardAspectRatio: e.target.value as CardAspectRatio,
+                  }))
+                }
+                className="w-full px-3 py-2 border border-[#E8DCC2] rounded-lg text-xs bg-[#FCFAF5] text-[#16140F]"
+              >
+                <option value="4/5">4:5 Portrait (Tall Studio Card — Recommended)</option>
+                <option value="1/1">1:1 Square</option>
+                <option value="4/3">4:3 Classic Landscape</option>
+                <option value="auto">Auto (Natural Image Height — Zero Crop)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#554E41] mb-1">
+                Default Image Framing
+              </label>
+              <select
+                value={displaySettings.defaultImageFit}
+                onChange={(e) =>
+                  setDisplaySettings((prev) => ({
+                    ...prev,
+                    defaultImageFit: e.target.value as CategoryImageFit,
+                  }))
+                }
+                className="w-full px-3 py-2 border border-[#E8DCC2] rounded-lg text-xs bg-[#FCFAF5] text-[#16140F]"
+              >
+                <option value="contain">No Crop (Fit Entire Image with Soft Glow)</option>
+                <option value="cover">Fill Frame Edge-to-Edge (Cover)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#554E41] mb-1">
+                Default Focal Point (Cover Mode)
+              </label>
+              <select
+                value={displaySettings.defaultImagePosition}
+                onChange={(e) =>
+                  setDisplaySettings((prev) => ({
+                    ...prev,
+                    defaultImagePosition: e.target.value as CategoryImagePosition,
+                  }))
+                }
+                className="w-full px-3 py-2 border border-[#E8DCC2] rounded-lg text-xs bg-[#FCFAF5] text-[#16140F]"
+              >
+                <option value="top">Top (Preserve Heads / Bottle Caps)</option>
+                <option value="center">Center</option>
+                <option value="bottom">Bottom (Preserve Hem / Base)</option>
+              </select>
+            </div>
+          </div>
+        </form>
+      )}
 
       {/* Filter and Search */}
       <div className="mb-6 flex items-center justify-between gap-4">
@@ -386,20 +601,36 @@ export default function AdminCategoriesPage() {
             <table className="w-full text-left text-xs">
               <thead className="bg-[#FAF7F0] border-b border-[#E8DCC2] text-[#786F5E] font-bold uppercase tracking-wider text-[10px]">
                 <tr>
-                  <th className="py-3 px-4 w-12 text-center">Order</th>
-                  <th className="py-3 px-4">Collection</th>
-                  <th className="py-3 px-4">URL Slug</th>
-                  <th className="py-3 px-4">Accent</th>
-                  <th className="py-3 px-4 text-center">Products</th>
-                  <th className="py-3 px-4 text-center">Status</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                  <th className="py-3 px-3 w-12 text-center whitespace-nowrap">Order</th>
+                  <th className="py-3 px-3 w-18 whitespace-nowrap">Preview</th>
+                  <th className="py-3 px-4 min-w-[230px]">Collection</th>
+                  <th className="py-3 px-3 whitespace-nowrap">URL Slug</th>
+                  <th className="py-3 px-3 whitespace-nowrap">Framing</th>
+                  <th className="py-3 px-3 whitespace-nowrap">Accent</th>
+                  <th className="py-3 px-3 text-center whitespace-nowrap">Products</th>
+                  <th className="py-3 px-3 text-center whitespace-nowrap">Status</th>
+                  <th className="py-3 px-3 text-right whitespace-nowrap">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E8DCC2]/60">
-                {filteredCategories.map((cat) => (
+                {filteredCategories.map((cat) => {
+                  const frame = resolveCategoryCardFrame(cat.slug, displaySettings);
+                  return (
                   <tr key={cat.id} className="hover:bg-[#FAF7F0]/40 transition-colors">
-                    <td className="py-3.5 px-4 text-center font-bold text-stone-400">
+                    <td className="py-3.5 px-3 text-center font-bold text-stone-400 whitespace-nowrap">
                       {cat.sort_order ?? 0}
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap">
+                      <div className="w-12 h-14 rounded-md overflow-hidden bg-[#f4eee3] border border-[#E8DCC2] flex items-center justify-center shrink-0">
+                        <img
+                          src={cat.imageUrl || '/images/home/barakah_hero_new.jpg'}
+                          alt={cat.name}
+                          className={clsx(
+                            'w-full h-full',
+                            frame.imageFit === 'cover' ? `object-cover ${frame.positionClass}` : 'object-contain'
+                          )}
+                        />
+                      </div>
                     </td>
                     <td className="py-3.5 px-4">
                       <div>
@@ -412,24 +643,33 @@ export default function AdminCategoriesPage() {
                           {cat.name}
                         </span>
                         {cat.description && (
-                          <p className="text-[11px] text-[#786F5E] line-clamp-1 max-w-md m-0 mt-0.5">
+                          <p className="text-[11px] text-[#786F5E] line-clamp-1 max-w-sm m-0 mt-0.5">
                             {cat.description}
                           </p>
                         )}
                       </div>
                     </td>
-                    <td className="py-3.5 px-4">
+                    <td className="py-3.5 px-3 whitespace-nowrap">
                       <Link
                         href={`/${cat.slug}`}
                         target="_blank"
-                        className="font-mono text-[11px] text-[#0F3E2E] hover:text-[#B98725] hover:underline flex items-center gap-1"
+                        className="font-mono text-[11px] text-[#0F3E2E] hover:text-[#B98725] hover:underline inline-flex items-center gap-1 whitespace-nowrap"
                       >
                         <span>/{cat.slug}</span>
-                        <ExternalLink size={11} />
+                        <ExternalLink size={11} className="shrink-0" />
                       </Link>
                     </td>
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-2">
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      <span className="inline-flex items-center px-2.5 py-1 rounded bg-[#FAF7F0] border border-[#E8DCC2] text-[10.5px] font-semibold text-[#554E41] whitespace-nowrap">
+                        {frame.isAutoAspect
+                          ? 'Auto Ratio'
+                          : frame.imageFit === 'contain'
+                          ? 'No Crop'
+                          : `Cover (${frame.imagePosition})`}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-3 whitespace-nowrap">
+                      <div className="flex items-center gap-2 whitespace-nowrap">
                         <span
                           className="w-4 h-4 rounded-full border border-stone-300 shadow-2xs shrink-0"
                           style={{ backgroundColor: cat.accent || '#B8892D' }}
@@ -437,7 +677,7 @@ export default function AdminCategoriesPage() {
                         <span className="font-mono text-[10px] text-stone-500">{cat.accent}</span>
                       </div>
                     </td>
-                    <td className="py-3.5 px-4 text-center">
+                    <td className="py-3.5 px-3 text-center whitespace-nowrap">
                       <Link
                         href={`/admin/products?category=${cat.slug}`}
                         className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-[#FAF7F0] text-stone-800 border border-[#E8DCC2] hover:bg-[#F2ECE1] transition-colors no-underline"
@@ -445,7 +685,7 @@ export default function AdminCategoriesPage() {
                         {cat.productCount ?? 0}
                       </Link>
                     </td>
-                    <td className="py-3.5 px-4 text-center">
+                    <td className="py-3.5 px-3 text-center whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => handleToggleActive(cat)}
@@ -497,7 +737,8 @@ export default function AdminCategoriesPage() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -507,14 +748,14 @@ export default function AdminCategoriesPage() {
       {/* Create / Edit Category Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
-          <div className="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto border border-[#E8DCC2] shadow-2xl">
+          <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[92vh] overflow-y-auto border border-[#E8DCC2] shadow-2xl">
             <div className="p-6 border-b border-[#E8DCC2] flex items-center justify-between sticky top-0 bg-white z-10">
               <div>
                 <h3 className="font-serif text-lg font-bold text-[#16140F]">
                   {editingCategory ? 'Edit Collection' : 'Create New Collection'}
                 </h3>
                 <p className="text-xs text-[#786F5E] m-0 mt-0.5">
-                  Configure the collection name, URL route, luxury styling, and description.
+                  Configure the collection name, image upload, uncropped framing, luxury styling, and description.
                 </p>
               </div>
               <button
@@ -526,7 +767,8 @@ export default function AdminCategoriesPage() {
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="p-6 space-y-4">
+            <form onSubmit={handleSave} className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <div className="lg:col-span-7 space-y-4">
               {/* Name & Slug */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
@@ -658,22 +900,68 @@ export default function AdminCategoriesPage() {
                 </div>
               </div>
 
-              {/* Banner Image URL */}
-              <div>
-                <label className="block text-xs font-bold text-[#16140F] uppercase tracking-wider mb-1">
-                  Collection Hero Image (Optional)
-                </label>
+              {/* Collection Hero / Card Image Upload + Framing */}
+              <div className="space-y-3 p-4 rounded-xl bg-[#FAF7F0] border border-[#E8DCC2]">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="block text-xs font-bold text-[#16140F] uppercase tracking-wider">
+                    Collection Card &amp; Banner Image
+                  </label>
+                  <label className="inline-flex items-center gap-1.5 bg-[#0F3E2E] hover:bg-[#16503c] text-white px-3 py-1.5 rounded-md text-[11px] font-bold uppercase tracking-wider cursor-pointer shadow-2xs">
+                    <Upload size={13} />
+                    <span>{uploadingImage ? 'Uploading...' : 'Upload Image'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={uploadingImage}
+                      onChange={handleCategoryImageUpload}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
                 <input
                   type="text"
                   placeholder="/images/home/products/oil_500ml_a.jpg or Cloudinary URL"
                   value={formImageUrl}
                   onChange={(e) => setFormImageUrl(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#E8DCC2] rounded-lg text-xs font-mono text-[#16140F] focus:outline-none focus:border-[#B98725]"
+                  className="w-full px-3 py-2 bg-white border border-[#E8DCC2] rounded-lg text-xs font-mono text-[#16140F] focus:outline-none focus:border-[#B98725]"
                 />
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <label className="block text-[10.5px] font-bold text-[#554E41] uppercase tracking-wider mb-1">
+                      Image Framing (Prevent Trimming)
+                    </label>
+                    <select
+                      value={formImageFit}
+                      onChange={(e) => setFormImageFit(e.target.value as CategoryImageFit)}
+                      className="w-full px-2.5 py-1.5 bg-white border border-[#E8DCC2] rounded-md text-xs text-[#16140F]"
+                    >
+                      <option value="contain">No Crop — Fit Entire Image</option>
+                      <option value="cover">Fill Frame Edge-to-Edge</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10.5px] font-bold text-[#554E41] uppercase tracking-wider mb-1">
+                      Focal Alignment (Cover Mode)
+                    </label>
+                    <select
+                      value={formImagePosition}
+                      onChange={(e) => setFormImagePosition(e.target.value as CategoryImagePosition)}
+                      disabled={formImageFit === 'contain'}
+                      className="w-full px-2.5 py-1.5 bg-white border border-[#E8DCC2] rounded-md text-xs text-[#16140F] disabled:opacity-50"
+                    >
+                      <option value="top">Top (Preserve Heads / Bottle Neck)</option>
+                      <option value="center">Center</option>
+                      <option value="bottom">Bottom (Preserve Lower Half)</option>
+                    </select>
+                  </div>
+                </div>
               </div>
 
               {/* Is Active Toggle */}
-              <div className="pt-2">
+              <div className="pt-1">
                 <label className="inline-flex items-center gap-2.5 cursor-pointer">
                   <input
                     type="checkbox"
@@ -686,24 +974,72 @@ export default function AdminCategoriesPage() {
                   </span>
                 </label>
               </div>
+              </div>
 
-              {/* Action Buttons */}
-              <div className="pt-4 border-t border-[#E8DCC2] flex items-center justify-end gap-3">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 border border-[#E8DCC2] hover:bg-[#FAF7F0] text-stone-700 rounded-lg text-xs font-semibold transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="px-5 py-2 bg-[#0F3E2E] hover:bg-[#16503c] text-white rounded-lg text-xs font-bold uppercase tracking-wider shadow-sm transition-all flex items-center gap-2"
-                >
-                  {saving && <RefreshCw size={13} className="animate-spin" />}
-                  <span>{editingCategory ? 'Update Collection' : 'Create Collection'}</span>
-                </button>
+              {/* Right Column: Live Storefront Card Preview */}
+              <div className="lg:col-span-5 flex flex-col justify-between space-y-4">
+                <div className="space-y-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#8A641A] block">
+                    Live Storefront Card Preview
+                  </span>
+                  {(() => {
+                    const previewFrame = resolveCategoryCardFrame(formSlug || '__preview__', {
+                      ...displaySettings,
+                      bySlug: {
+                        ...(displaySettings.bySlug || {}),
+                        [formSlug || '__preview__']: {
+                          imageFit: formImageFit,
+                          imagePosition: formImagePosition,
+                        },
+                      },
+                    });
+                    const previewImg = formImageUrl.trim() || '/images/home/barakah_hero_new.jpg';
+
+                    return (
+                      <div className="bg-white rounded-xl overflow-hidden border border-[#EADFC8] shadow-md flex flex-col">
+                        <CategoryCardImage
+                          imgUrl={previewImg}
+                          alt={formName || 'Preview'}
+                          frame={previewFrame}
+                          hoverZoom={false}
+                        />
+                        <div className="p-4 space-y-1.5">
+                          <span className="text-[9px] font-bold tracking-[1.8px] text-[#b98725] uppercase block">
+                            {formEyebrow || (formName ? formName.toUpperCase() : 'COLLECTION TAG')}
+                          </span>
+                          <h4 className="font-serif font-bold text-base text-[#2c2214] m-0">
+                            {formName || 'Collection Title'}
+                          </h4>
+                          <p className="text-[11.5px] text-[#6d614f] line-clamp-3 m-0">
+                            {formDescription || formTagline || 'Your collection description appears here.'}
+                          </p>
+                          <span className="inline-block pt-1 text-[10px] font-bold tracking-[1.2px] uppercase text-[#b98725]">
+                            EXPLORE COLLECTION &rarr;
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {/* Action Buttons */}
+                <div className="pt-4 border-t border-[#E8DCC2] flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setModalOpen(false)}
+                    className="px-4 py-2 border border-[#E8DCC2] hover:bg-[#FAF7F0] text-stone-700 rounded-lg text-xs font-semibold transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving || uploadingImage}
+                    className="px-5 py-2 bg-[#0F3E2E] hover:bg-[#16503c] text-white rounded-lg text-xs font-bold uppercase tracking-wider shadow-sm transition-all flex items-center gap-2 disabled:opacity-60"
+                  >
+                    {saving && <RefreshCw size={13} className="animate-spin" />}
+                    <span>{editingCategory ? 'Update Collection' : 'Create Collection'}</span>
+                  </button>
+                </div>
               </div>
             </form>
           </div>

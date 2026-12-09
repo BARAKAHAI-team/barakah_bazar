@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
         .select(`
           id, qty, variant_id, created_at,
           product_variants (
-            id, product_id, sku, label, price_paise, compare_at_price_paise, stock, is_active,
+            id, product_id, sku, label, price_paise, compare_at_price_paise, stock, net_quantity, net_unit, is_active,
             products (
               id, slug, name,
               categories!inner(slug),
@@ -87,6 +87,8 @@ export async function GET(req: NextRequest) {
             productName: p.name,
             imageUrl: p.product_images?.[0]?.storage_path || null,
             variantLabel: v.label,
+            netQuantity: v.net_quantity ?? null,
+            netUnit: v.net_unit ?? null,
             sku: v.sku,
             unitPricePaise: v.price_paise,
             compareAtPricePaise: v.compare_at_price_paise,

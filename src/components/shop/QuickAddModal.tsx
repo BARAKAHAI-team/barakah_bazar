@@ -6,6 +6,8 @@ import { X, Check, ShoppingBag, AlertCircle } from 'lucide-react';
 import clsx from 'clsx';
 import { clientStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
+import type { CatalogImage, CatalogProduct } from '@/lib/catalog/types';
+import { getGalleryImagesForSelection } from '@/lib/catalog/variant-builder';
 
 export interface QuickAddVariant {
   id: string;
@@ -24,9 +26,54 @@ export interface QuickAddProductData {
   categorySlug: string;
   slug: string;
   image: string;
+  images?: CatalogImage[];
   pricePaise: number;
   compareAtPricePaise?: number | null;
   variants: QuickAddVariant[];
+}
+
+/**
+ * Normalizes a CatalogProduct (including colour-tagged images) for QuickAddModal.
+ */
+export function buildQuickAddProductData(
+  product: CatalogProduct,
+  fallbackImage?: string
+): QuickAddProductData {
+  const primaryImage =
+    fallbackImage ||
+    product.images?.find((img) => img.is_primary)?.storage_path ||
+    product.images?.[0]?.storage_path ||
+    product.thumbnail_url ||
+    '/placeholder.jpg';
+
+  return {
+    id: product.id,
+    name: product.name,
+    categorySlug: product.category_slug,
+    slug: product.slug,
+    image: primaryImage,
+    images: product.images || [],
+    pricePaise: product.variants[0]?.price_paise || 0,
+    compareAtPricePaise: product.variants[0]?.compare_at_price_paise,
+    variants: product.variants.map((v) => ({
+      id: v.id,
+      size: (v.option_values?.['Size'] as string) || (v.option_values?.['size'] as string) || null,
+      color:
+        (v.option_values?.['Colour'] as string) ||
+        (v.option_values?.['Color'] as string) ||
+        (v.option_values?.['colour'] as string) ||
+        ((product.attributes as Record<string, string>)?.colour ?? null),
+      packSize:
+        (v.option_values?.['Pack size'] as string) ||
+        (v.option_values?.['Pack Size'] as string) ||
+        (v.option_values?.['Volume'] as string) ||
+        null,
+      label: v.label,
+      pricePaise: v.price_paise,
+      compareAtPricePaise: v.compare_at_price_paise,
+      stock: v.stock,
+    })),
+  };
 }
 
 interface QuickAddModalProps {
@@ -46,6 +93,8 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [selectedPack, setSelectedPack] = useState<string | null>(null);
+  const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
+  const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [isAdding, setIsAdding] = useState(false);
   const [isAdded, setIsAdded] = useState(false);
 
@@ -70,6 +119,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
     if (isOpen && product) {
       setIsAdded(false);
       setIsAdding(false);
+      setActiveImageIdx(0);
 
       // Find first in-stock variant or default to first
       const firstInStock = product.variants.find((v) => v.stock > 0) || product.variants[0];
@@ -77,6 +127,7 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
         setSelectedSize(firstInStock.size || null);
         setSelectedColor(firstInStock.color || null);
         setSelectedPack(firstInStock.packSize || null);
+        setSelectedLabel(firstInStock.label || null);
       }
     }
   }, [isOpen, product]);
@@ -98,14 +149,33 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
 
   if (!isOpen || !product) return null;
 
-  // Resolve matching variant
+  // Resolve matching variant (fall back cleanly to matching colour if current size/pack pair doesn't exist)
   const selectedVariant =
     product.variants.find((v) => {
+      if (!uniqueSizes.length && !uniqueColors.length && !uniquePacks.length) {
+        return !selectedLabel || v.label === selectedLabel;
+      }
       const matchSize = !uniqueSizes.length || v.size === selectedSize;
       const matchColor = !uniqueColors.length || v.color === selectedColor;
       const matchPack = !uniquePacks.length || v.packSize === selectedPack;
       return matchSize && matchColor && matchPack;
-    }) || product.variants[0];
+    }) ||
+    (selectedColor
+      ? product.variants.find((v) => v.color === selectedColor && v.stock > 0) ||
+        product.variants.find((v) => v.color === selectedColor)
+      : undefined) ||
+    product.variants[0];
+
+  const galleryForSelection = getGalleryImagesForSelection(
+    product.images || [],
+    selectedColor,
+    selectedVariant?.id
+  );
+  const validGallery = galleryForSelection.filter((img) => Boolean(img?.storage_path));
+  const activePreviewImage =
+    validGallery[activeImageIdx]?.storage_path ||
+    validGallery[0]?.storage_path ||
+    product.image;
 
   const isCurrentSoldOut = !selectedVariant || selectedVariant.stock <= 0;
   const isLowStock = selectedVariant && selectedVariant.stock > 0 && selectedVariant.stock <= 5;
@@ -200,14 +270,40 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
 
         {/* Product Summary Row */}
         <div className="p-5 flex gap-4 items-start bg-[#FAF7F2]/60 border-b border-[#EADFC8]/40">
-          <div className="relative w-20 h-24 rounded-lg overflow-hidden shrink-0 border border-[#EADFC8] bg-white">
-            <Image
-              src={product.image}
-              alt={product.name}
-              fill
-              sizes="80px"
-              className="object-cover object-top"
-            />
+          <div className="shrink-0 space-y-1.5">
+            <div className="relative w-20 h-24 rounded-lg overflow-hidden border border-[#EADFC8] bg-white">
+              <Image
+                src={activePreviewImage}
+                alt={validGallery[activeImageIdx]?.alt || product.name}
+                fill
+                sizes="80px"
+                className="object-cover object-top"
+              />
+            </div>
+            {validGallery.length > 1 && (
+              <div className="flex items-center gap-1 max-w-20 overflow-x-auto scrollbar-none">
+                {validGallery.slice(0, 4).map((gImg, idx) => (
+                  <button
+                    key={gImg.id || idx}
+                    type="button"
+                    onClick={() => setActiveImageIdx(idx)}
+                    className={clsx(
+                      'w-4 h-4 rounded-xs overflow-hidden border shrink-0 cursor-pointer',
+                      activeImageIdx === idx
+                        ? 'border-[#B8892D] ring-1 ring-[#B8892D]'
+                        : 'border-[#E8DCC2] opacity-70 hover:opacity-100'
+                    )}
+                    aria-label={`View image ${idx + 1}`}
+                  >
+                    <img
+                      src={gImg.storage_path || ''}
+                      alt=""
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="flex-1 min-w-0">
@@ -263,7 +359,10 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                     <button
                       key={color}
                       type="button"
-                      onClick={() => setSelectedColor(color)}
+                      onClick={() => {
+                        setSelectedColor(color);
+                        setActiveImageIdx(0);
+                      }}
                       className={clsx(
                         'px-3.5 py-1.5 rounded-lg text-xs font-medium border transition-all cursor-pointer select-none',
                         isSelected
@@ -347,6 +446,41 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
                       )}
                     >
                       {pack}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Generic Variant Option Fallback */}
+          {uniqueColors.length === 0 && uniqueSizes.length === 0 && uniquePacks.length === 0 && product.variants.length > 1 && (
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#1A1A17]">
+                  Option: <span className="font-normal text-stone-600">{selectedLabel || selectedVariant?.label}</span>
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {product.variants.map((v) => {
+                  const lbl = v.label || v.id;
+                  const isSelected = (selectedLabel || selectedVariant?.label) === lbl;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      disabled={v.stock <= 0}
+                      onClick={() => setSelectedLabel(lbl)}
+                      className={clsx(
+                        'px-3.5 py-2 rounded-lg text-xs font-medium border transition-all cursor-pointer select-none',
+                        isSelected
+                          ? 'border-[#B8892D] bg-[#FAF7F2] text-[#8A641A] font-semibold ring-1 ring-[#B8892D]'
+                          : v.stock > 0
+                          ? 'border-stone-200 bg-white text-stone-700 hover:border-stone-400'
+                          : 'border-stone-200 bg-stone-50 text-stone-400 line-through cursor-not-allowed'
+                      )}
+                    >
+                      {lbl}
                     </button>
                   );
                 })}

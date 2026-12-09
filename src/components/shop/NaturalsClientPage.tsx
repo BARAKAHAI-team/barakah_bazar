@@ -12,18 +12,19 @@ import {
   ChevronDown, 
   MessageCircle 
 } from 'lucide-react';
-import { CatalogProduct } from '@/lib/catalog/types';
+import { CatalogCategory, CatalogProduct } from '@/lib/catalog/types';
 import { Price } from '@/components/ui/Price';
 import { useToast } from '@/components/ui/Toast';
 import { clientStore } from '@/lib/store';
 import { isUserLoggedIn, redirectToLogin } from '@/lib/auth/require-login';
-import { QuickAddModal, QuickAddProductData } from '@/components/shop/QuickAddModal';
+import { QuickAddModal, QuickAddProductData, buildQuickAddProductData } from '@/components/shop/QuickAddModal';
 
 interface NaturalsClientPageProps {
+  category?: CatalogCategory;
   initialProducts: CatalogProduct[];
 }
 
-export const NaturalsClientPage: React.FC<NaturalsClientPageProps> = ({ initialProducts }) => {
+export const NaturalsClientPage: React.FC<NaturalsClientPageProps> = ({ category, initialProducts }) => {
   const { toast } = useToast();
   const [selectedSubCategory, setSelectedSubCategory] = useState<string>('All');
   const [sortBy, setSortBy] = useState<'featured' | 'price_asc' | 'price_desc' | 'rating'>('featured');
@@ -35,11 +36,26 @@ export const NaturalsClientPage: React.FC<NaturalsClientPageProps> = ({ initialP
   const [modalProduct, setModalProduct] = useState<QuickAddProductData | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  // Subcategory filters
-  const subCategories = ['All', 'Artisanal Scented Candles', 'Single-Origin Spices'];
+  // Dynamically derive subcategory filters from products
+  const subCategories = useMemo(() => {
+    const subs = new Set<string>();
+    initialProducts.forEach((p) => {
+      const sub = (p.attributes as Record<string, string>)?.sub_category ||
+                  (p.attributes as Record<string, string>)?.collection;
+      if (sub) subs.add(sub);
+    });
+    if (subs.size === 0) return ['All', 'Artisanal Scented Candles', 'Single-Origin Spices'];
+    return ['All', ...Array.from(subs)];
+  }, [initialProducts]);
 
-  // Map high-res curated image paths for best visual quality
+  // Prefer live product images from DB/Cloudinary first; fall back to local curated assets only if none exist
   const getProductImage = (product: CatalogProduct, index: number = 0): string => {
+    if (product.images && product.images.length > index && product.images[index]?.storage_path) {
+      return product.images[index].storage_path;
+    }
+    if (index === 0 && product.thumbnail_url) {
+      return product.thumbnail_url;
+    }
     if (product.slug.includes('rose') || product.slug.includes('trio-rose')) {
       return index === 0 ? '/images/home/products/candle_rose_a.jpg' : '/images/home/products/candle_rose_b.jpg';
     }
@@ -58,10 +74,7 @@ export const NaturalsClientPage: React.FC<NaturalsClientPageProps> = ({ initialP
     if (product.slug.includes('moti')) {
       return '/images/naturals/royal-moti-laddoo.jpg';
     }
-    if (product.images && product.images.length > index && product.images[index]?.storage_path) {
-      return product.images[index].storage_path;
-    }
-    return product.thumbnail_url || '/images/naturals/trio-rose-love.jpg';
+    return category?.imageUrl || '/images/naturals/trio-rose-love.jpg';
   };
 
   // Filter and sort products
@@ -164,23 +177,7 @@ export const NaturalsClientPage: React.FC<NaturalsClientPageProps> = ({ initialP
       return;
     }
 
-    const quickAddData: QuickAddProductData = {
-      id: product.id,
-      name: product.name,
-      categorySlug: product.category_slug,
-      slug: product.slug,
-      image: getProductImage(product, 0),
-      pricePaise: product.variants[0]?.price_paise || 0,
-      compareAtPricePaise: product.variants[0]?.compare_at_price_paise,
-      variants: product.variants.map((v) => ({
-        id: v.id,
-        packSize: (v.option_values?.['Pack size'] as string) || (v.option_values?.['Size'] as string) || v.label,
-        label: v.label,
-        pricePaise: v.price_paise,
-        compareAtPricePaise: v.compare_at_price_paise,
-        stock: v.stock,
-      })),
-    };
+    const quickAddData = buildQuickAddProductData(product, getProductImage(product, 0));
     setModalProduct(quickAddData);
     setIsModalOpen(true);
   };
@@ -223,18 +220,20 @@ export const NaturalsClientPage: React.FC<NaturalsClientPageProps> = ({ initialP
 
   return (
     <div className="bg-[#FAF7F2] text-[#1A1A17] overflow-x-hidden min-h-screen">
-      {/* CLEAN EDITORIAL HEADER */}
+      {/* DYNAMIC EDITORIAL HEADER */}
       <section className="bg-white border-b border-[#EADFC8]/60 py-8 sm:py-12">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
           <div className="max-w-[700px]">
             <span className="text-[11px] font-bold tracking-[2.5px] text-[#8A641A] uppercase mb-2 block">
-              BOTANICAL WELLNESS & SPICES
+              {category?.eyebrow || 'BOTANICAL WELLNESS & SPICES'}
             </span>
             <h1 className="font-serif text-[32px] sm:text-[42px] font-bold text-[#1A1A17] tracking-tight mb-3">
-              Barakah Naturals
+              {category?.name || 'Barakah Naturals'}
             </h1>
             <p className="text-[#5F5545] text-sm sm:text-base leading-relaxed m-0">
-              Hand-poured 100% soy wax sculptural candles and authentic single-origin Malabar spices harvested from lush estates for clean ambiance and natural wellbeing.
+              {category?.description ||
+                category?.tagline ||
+                'Hand-poured 100% soy wax sculptural candles and authentic single-origin Malabar spices harvested from lush estates for clean ambiance and natural wellbeing.'}
             </p>
           </div>
         </div>

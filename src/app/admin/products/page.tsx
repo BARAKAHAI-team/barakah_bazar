@@ -15,15 +15,50 @@ import {
   XCircle,
   AlertCircle,
   RefreshCw,
+  ChevronDown,
+  ChevronUp,
+  Save,
 } from 'lucide-react';
 import { CatalogProduct } from '@/lib/catalog/types';
+
+interface InlineVariantDraft {
+  id: string;
+  label: string;
+  sku: string;
+  priceRupees: number;
+  comparePriceRupees: number | '';
+  stock: number;
+  option_values: Record<string, string>;
+  net_quantity: number | null;
+  net_unit: 'g' | 'ml' | 'piece' | null;
+}
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<CatalogProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [categories, setCategories] = useState<Array<{ slug: string; name: string }>>([
+    { slug: 'coconut-oil', name: 'Kerala Pure Coconut Oil' },
+    { slug: 'naturals', name: 'Barakah Naturals' },
+    { slug: 'bridal', name: 'Bridal Collections' },
+  ]);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [expandedProductId, setExpandedProductId] = useState<string | null>(null);
+  const [variantDrafts, setVariantDrafts] = useState<Record<string, InlineVariantDraft[]>>({});
+  const [savingVariantsId, setSavingVariantsId] = useState<string | null>(null);
+  const [savedVariantsBanner, setSavedVariantsBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch('/api/admin/categories')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.ok && Array.isArray(data.categories) && data.categories.length > 0) {
+          setCategories(data.categories.map((c: any) => ({ slug: c.slug, name: c.name })));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const fetchProducts = async () => {
     setLoading(true);
@@ -113,6 +148,90 @@ export default function AdminProductsPage() {
     }
   };
 
+  const toggleExpandVariants = (prod: CatalogProduct) => {
+    if (expandedProductId === prod.id) {
+      setExpandedProductId(null);
+      return;
+    }
+
+    setVariantDrafts((prev) => ({
+      ...prev,
+      [prod.id]: (prod.variants || [])
+        .filter((v) => v.is_active !== false)
+        .map((v) => ({
+          id: v.id,
+          label: v.label,
+          sku: v.sku,
+          priceRupees: v.price_paise / 100,
+          comparePriceRupees: v.compare_at_price_paise ? v.compare_at_price_paise / 100 : '',
+          stock: v.stock,
+          option_values: (v.option_values as Record<string, string>) || {},
+          net_quantity: v.net_quantity,
+          net_unit: v.net_unit,
+        })),
+    }));
+    setExpandedProductId(prod.id);
+  };
+
+  const updateInlineDraft = (
+    productId: string,
+    variantIdx: number,
+    patch: Partial<InlineVariantDraft>
+  ) => {
+    setVariantDrafts((prev) => ({
+      ...prev,
+      [productId]: (prev[productId] || []).map((v, i) =>
+        i === variantIdx ? { ...v, ...patch } : v
+      ),
+    }));
+  };
+
+  const handleSaveInlineVariants = async (prod: CatalogProduct) => {
+    const drafts = variantDrafts[prod.id];
+    if (!drafts || drafts.length === 0) return;
+
+    setSavingVariantsId(prod.id);
+    try {
+      const payload = {
+        variants: drafts.map((v) => ({
+          id: v.id,
+          label: v.label,
+          sku: v.sku,
+          price_paise: Math.max(100, Math.round(Number(v.priceRupees) * 100)),
+          compare_at_price_paise:
+            v.comparePriceRupees !== '' && Number(v.comparePriceRupees) > 0
+              ? Math.round(Number(v.comparePriceRupees) * 100)
+              : null,
+          stock: Math.max(0, Number(v.stock) || 0),
+          option_values: v.option_values || {},
+          net_quantity: v.net_quantity ?? null,
+          net_unit: v.net_unit ?? null,
+        })),
+      };
+
+      const res = await fetch(`/api/admin/products/${prod.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data?.error?.message || 'Failed to save variant changes');
+        return;
+      }
+
+      if (data.product) {
+        setProducts((prev) => prev.map((p) => (p.id === prod.id ? data.product : p)));
+      }
+      setSavedVariantsBanner(prod.id);
+      setTimeout(() => setSavedVariantsBanner(null), 2500);
+    } catch {
+      alert('Network error while saving variant changes');
+    } finally {
+      setSavingVariantsId(null);
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header with Title and Add Button */}
@@ -154,9 +273,11 @@ export default function AdminProductsPage() {
             className="px-3 py-2 border border-[#E8DCC2] rounded-md text-xs text-[#16140F] bg-[#FCFAF5] focus:outline-none focus:border-[#B98725]"
           >
             <option value="">All Categories</option>
-            <option value="bridal">Bridal Collections</option>
-            <option value="naturals">Barakah Naturals</option>
-            <option value="coconut-oil">Kerala Pure Coconut Oil</option>
+            {categories.map((cat) => (
+              <option key={cat.slug} value={cat.slug}>
+                {cat.name}
+              </option>
+            ))}
           </select>
 
           <button
@@ -201,13 +322,24 @@ export default function AdminProductsPage() {
                     prod.images?.find((img) => img.is_primary)?.storage_path ||
                     prod.images?.[0]?.storage_path ||
                     '/images/placeholder.png';
-                  const baseVariant = prod.variants?.[0];
-                  const price = baseVariant ? `₹${(baseVariant.price_paise / 100).toLocaleString('en-IN')}` : '₹0';
-                  const totalStock = prod.variants?.reduce((sum, v) => sum + v.stock, 0) || 0;
+                  const activeVariants = (prod.variants || []).filter((v) => v.is_active !== false);
+                  const prices = activeVariants.map((v) => v.price_paise).filter((p) => p > 0);
+                  const minPricePaise = prices.length > 0 ? Math.min(...prices) : 0;
+                  const maxPricePaise = prices.length > 0 ? Math.max(...prices) : 0;
+                  const priceDisplay =
+                    prices.length === 0
+                      ? '₹0'
+                      : minPricePaise === maxPricePaise
+                      ? `₹${(minPricePaise / 100).toLocaleString('en-IN')}`
+                      : `₹${(minPricePaise / 100).toLocaleString('en-IN')} – ₹${(maxPricePaise / 100).toLocaleString('en-IN')}`;
+                  const totalStock = activeVariants.reduce((sum, v) => sum + (v.stock || 0), 0);
                   const isUpdating = updatingId === prod.id;
+                  const isExpanded = expandedProductId === prod.id;
+                  const drafts = variantDrafts[prod.id] || [];
 
                   return (
-                    <tr key={prod.id} className="hover:bg-[#FCFAF5] transition-colors">
+                    <React.Fragment key={prod.id}>
+                    <tr className={`transition-colors ${isExpanded ? 'bg-[#FAF7F0]' : 'hover:bg-[#FCFAF5]'}`}>
                       {/* Thumbnail */}
                       <td className="px-5 py-3">
                         <div className="relative w-12 h-12 rounded border border-[#E8DCC2] overflow-hidden bg-[#FAF7F0] shrink-0">
@@ -238,14 +370,20 @@ export default function AdminProductsPage() {
                         </span>
                       </td>
 
-                      {/* Pricing */}
+                      {/* Pricing & Variant Dropdown Trigger */}
                       <td className="px-5 py-3">
-                        <span className="font-bold text-[#16140F]">{price}</span>
-                        {prod.variants && prod.variants.length > 1 && (
-                          <span className="block text-[10px] text-[#8C8270]">
-                            {prod.variants.length} variants
+                        <span className="font-bold text-[#16140F] whitespace-nowrap block">{priceDisplay}</span>
+                        <button
+                          type="button"
+                          onClick={() => toggleExpandVariants(prod)}
+                          className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#E8DCC2] bg-white hover:border-[#B98725] text-[10px] font-semibold text-[#554E41] cursor-pointer transition-colors"
+                          title="Expand to view and edit variants"
+                        >
+                          <span>
+                            {activeVariants.length} {activeVariants.length === 1 ? 'variant' : 'variants'}
                           </span>
-                        )}
+                          {isExpanded ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+                        </button>
                       </td>
 
                       {/* Stock */}
@@ -307,6 +445,14 @@ export default function AdminProductsPage() {
                       {/* Actions */}
                       <td className="px-5 py-3 text-right">
                         <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => toggleExpandVariants(prod)}
+                            className="p-1.5 rounded hover:bg-[#FAF7F0] text-[#0F3E2E] transition-colors cursor-pointer"
+                            title="Quick Edit Variants"
+                          >
+                            {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                          </button>
                           <Link
                             href={`/admin/products/${prod.id}`}
                             className="p-1.5 rounded hover:bg-[#FAF7F0] text-[#B98725] transition-colors"
@@ -316,7 +462,7 @@ export default function AdminProductsPage() {
                           </Link>
                           <button
                             onClick={() => handleDelete(prod)}
-                            className="p-1.5 rounded hover:bg-rose-50 text-rose-600 transition-colors"
+                            className="p-1.5 rounded hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer"
                             title="Delete Product"
                           >
                             <Trash2 size={15} />
@@ -324,6 +470,132 @@ export default function AdminProductsPage() {
                         </div>
                       </td>
                     </tr>
+
+                    {isExpanded && (
+                      <tr className="bg-[#FAF7F0]/70">
+                        <td colSpan={8} className="px-6 py-4 border-t border-[#E8DCC2]">
+                          <div className="bg-white rounded-lg border border-[#E8DCC2] p-4 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#F0E8D5]">
+                              <div>
+                                <span className="text-xs font-bold uppercase tracking-wider text-[#0F3E2E] block">
+                                  Variants for {prod.name} ({drafts.length})
+                                </span>
+                                <span className="text-[11px] text-[#786F5E]">
+                                  Edit SKU, price, MRP, or stock directly below. All variants share the parent product&apos;s short &amp; full description.
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <Link
+                                  href={`/admin/products/${prod.id}`}
+                                  className="px-3 py-1.5 rounded border border-[#E8DCC2] bg-[#FAF7F0] hover:bg-[#EFE6D2] text-[11px] font-semibold text-[#16140F] no-underline"
+                                >
+                                  Full Editor (Options &amp; Photos) &rarr;
+                                </Link>
+                                <button
+                                  type="button"
+                                  disabled={savingVariantsId === prod.id}
+                                  onClick={() => handleSaveInlineVariants(prod)}
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-[#B98725] hover:bg-[#a6771d] text-white text-[11px] font-bold uppercase tracking-wider cursor-pointer disabled:opacity-50"
+                                >
+                                  <Save size={12} />
+                                  <span>
+                                    {savingVariantsId === prod.id
+                                      ? 'Saving...'
+                                      : savedVariantsBanner === prod.id
+                                      ? 'Saved ✓'
+                                      : 'Save Variants'}
+                                  </span>
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="overflow-x-auto">
+                              <table className="w-full text-left text-xs">
+                                <thead className="text-[10px] uppercase tracking-wider text-[#786F5E] border-b border-[#F0E8D5]">
+                                  <tr>
+                                    <th className="py-2 pr-3">Variant Option</th>
+                                    <th className="py-2 pr-3">SKU (Unique)</th>
+                                    <th className="py-2 pr-3">Price (₹)</th>
+                                    <th className="py-2 pr-3">MRP (₹)</th>
+                                    <th className="py-2">Stock</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-[#F5EFE2]">
+                                  {drafts.map((v, vIdx) => (
+                                    <tr key={v.id}>
+                                      <td className="py-2 pr-3 font-semibold text-[#16140F]">
+                                        <div className="flex items-center gap-2">
+                                          {v.option_values?.['ColourHex'] && (
+                                            <span
+                                              className="w-3 h-3 rounded-full border border-black/20 shrink-0"
+                                              style={{ backgroundColor: v.option_values['ColourHex'] }}
+                                            />
+                                          )}
+                                          <span>{v.label}</span>
+                                        </div>
+                                      </td>
+                                      <td className="py-2 pr-3">
+                                        <input
+                                          type="text"
+                                          value={v.sku}
+                                          onChange={(e) =>
+                                            updateInlineDraft(prod.id, vIdx, { sku: e.target.value })
+                                          }
+                                          className="w-40 px-2 py-1 border border-[#E8DCC2] rounded text-[11px] font-mono bg-[#FCFAF5]"
+                                        />
+                                      </td>
+                                      <td className="py-2 pr-3">
+                                        <input
+                                          type="number"
+                                          min={1}
+                                          value={v.priceRupees}
+                                          onChange={(e) =>
+                                            updateInlineDraft(prod.id, vIdx, {
+                                              priceRupees: Number(e.target.value),
+                                            })
+                                          }
+                                          className="w-24 px-2 py-1 border border-[#E8DCC2] rounded text-xs font-semibold bg-[#FCFAF5]"
+                                        />
+                                      </td>
+                                      <td className="py-2 pr-3">
+                                        <input
+                                          type="number"
+                                          min={0}
+                                          value={v.comparePriceRupees}
+                                          placeholder="-"
+                                          onChange={(e) =>
+                                            updateInlineDraft(prod.id, vIdx, {
+                                              comparePriceRupees: e.target.value
+                                                ? Number(e.target.value)
+                                                : '',
+                                            })
+                                          }
+                                          className="w-24 px-2 py-1 border border-[#E8DCC2] rounded text-xs bg-[#FCFAF5]"
+                                        />
+                                      </td>
+                                      <td className="py-2">
+                                        <input
+                                          type="number"
+                                          min={0}
+                                          value={v.stock}
+                                          onChange={(e) =>
+                                            updateInlineDraft(prod.id, vIdx, {
+                                              stock: Number(e.target.value),
+                                            })
+                                          }
+                                          className="w-20 px-2 py-1 border border-[#E8DCC2] rounded text-xs font-bold text-emerald-800 bg-[#FCFAF5]"
+                                        />
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                    </React.Fragment>
                   );
                 })}
               </tbody>

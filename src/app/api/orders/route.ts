@@ -10,7 +10,13 @@ import {
   OrderPaymentMethod,
   resolveOrderPaymentMethod,
 } from '@/lib/orders/payment-helpers';
-import { checkShadowfaxServiceability } from '@/lib/shipping/shadowfax';
+import {
+  calculateShadowfaxDeliveryQuote,
+  checkShadowfaxServiceability,
+  estimateCartWeightKg,
+  getOrderDeliveryQuote,
+  getOrderHandlingFeePaise,
+} from '@/lib/shipping/shadowfax';
 
 export interface MemoryOrder {
   id: string;
@@ -20,6 +26,7 @@ export interface MemoryOrder {
   notify_phone: string;
   notify_email?: string | null;
   subtotal_paise: number;
+  handling_fee_paise?: number;
   coupon_code?: string | null;
   discount_paise: number;
   total_paise: number;
@@ -86,6 +93,8 @@ export async function GET(req: NextRequest) {
           notify_phone: o.notify_phone,
           notify_email: o.notify_email,
           subtotal_paise: o.subtotal_paise,
+          handling_fee_paise: getOrderHandlingFeePaise(o),
+          delivery_quote: getOrderDeliveryQuote(o),
           coupon_code: o.coupon_code,
           discount_paise: o.discount_paise,
           total_paise: o.total_paise,
@@ -122,6 +131,8 @@ export async function GET(req: NextRequest) {
 
   const orders = (memoryOrders.get(session.userId) || []).map((o) => ({
     ...o,
+    handling_fee_paise: getOrderHandlingFeePaise(o),
+    delivery_quote: getOrderDeliveryQuote(o),
     payment_method: resolveOrderPaymentMethod(o),
   }));
   return NextResponse.json({ ok: true, orders });
@@ -230,6 +241,8 @@ export async function POST(req: NextRequest) {
           image_path_snapshot: product.thumbnail_url || null,
           qty: item.qty,
           unit_price_paise: variant.price_paise,
+          net_quantity: variant.net_quantity ?? null,
+          net_unit: variant.net_unit ?? null,
         });
       }
     }
@@ -277,23 +290,49 @@ export async function POST(req: NextRequest) {
     }
 
     const isCod = parsed.data.paymentMethod === 'COD';
-    if (isCod) {
-      const serviceability = await checkShadowfaxServiceability(chosenAddress.pincode);
-      if (!serviceability.serviceable || !serviceability.cod) {
-        return NextResponse.json(
-          {
-            ok: false,
-            error: {
-              code: 'COD_NOT_AVAILABLE',
-              message: serviceability.serviceable
-                ? `Cash on Delivery is not available for pincode ${chosenAddress.pincode}.`
-                : serviceability.message,
-            },
+    const serviceability = await checkShadowfaxServiceability(chosenAddress.pincode);
+    if (!serviceability.serviceable) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            code: 'NOT_SERVICEABLE',
+            message: serviceability.message,
           },
-          { status: 400 }
-        );
-      }
+        },
+        { status: 400 }
+      );
     }
+
+    if (isCod && !serviceability.cod) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: {
+            code: 'COD_NOT_AVAILABLE',
+            message: `Cash on Delivery is not available for pincode ${chosenAddress.pincode}.`,
+          },
+        },
+        { status: 400 }
+      );
+    }
+
+    const weightKg = estimateCartWeightKg(
+      hydratedLines.map((it) => ({
+        qty: it.qty,
+        net_quantity: it.net_quantity,
+        net_unit: it.net_unit,
+        variant_label: it.variant_label_snapshot,
+      }))
+    );
+
+    const deliveryQuote = await calculateShadowfaxDeliveryQuote({
+      destinationPincode: chosenAddress.pincode,
+      weightKg,
+      estimatedDaysHint: serviceability.estimatedDays,
+    });
+    const handlingFeePaise = deliveryQuote.handlingFeePaise;
+    const totalPaise = subtotalPaise + handlingFeePaise;
 
     const initialOrderStatus = isCod ? 'CONFIRMED' : 'PENDING_PAYMENT';
 
@@ -308,6 +347,17 @@ export async function POST(req: NextRequest) {
       pincode: chosenAddress.pincode,
       latitude: Number(chosenAddress.latitude),
       longitude: Number(chosenAddress.longitude),
+      delivery_quote: {
+        pickup_pincode: deliveryQuote.pickupPincode,
+        destination_pincode: deliveryQuote.destinationPincode,
+        weight_kg: deliveryQuote.weightKg,
+        zone: deliveryQuote.zone,
+        shipping_rate_paise: deliveryQuote.shippingRatePaise,
+        gst_paise: deliveryQuote.gstPaise,
+        handling_fee_paise: handlingFeePaise,
+        estimated_days: deliveryQuote.estimatedDays,
+        mode: deliveryQuote.mode,
+      },
     };
 
     // 3. Create Order in Supabase if connected
@@ -324,7 +374,8 @@ export async function POST(req: NextRequest) {
             notify_email: parsed.data.email || session.email || null,
             subtotal_paise: subtotalPaise,
             discount_paise: 0,
-            total_paise: subtotalPaise,
+            total_paise: totalPaise,
+            payment_method: parsed.data.paymentMethod,
             payment_status: 'PENDING',
             order_status: initialOrderStatus,
           })
@@ -352,6 +403,8 @@ export async function POST(req: NextRequest) {
 
           const orderWithItems = {
             ...createdOrder,
+            handling_fee_paise: handlingFeePaise,
+            delivery_quote: addressSnapshot.delivery_quote,
             payment_method: parsed.data.paymentMethod,
             items: hydratedLines,
           };
@@ -389,8 +442,9 @@ export async function POST(req: NextRequest) {
       notify_phone: session.phone,
       notify_email: parsed.data.email || session.email || null,
       subtotal_paise: subtotalPaise,
+      handling_fee_paise: handlingFeePaise,
       discount_paise: 0,
-      total_paise: subtotalPaise,
+      total_paise: totalPaise,
       payment_method: parsed.data.paymentMethod,
       payment_status: 'PENDING',
       order_status: initialOrderStatus,

@@ -40,6 +40,14 @@ interface Order {
   notify_email?: string | null;
   customer_name: string;
   subtotal_paise: number;
+  handling_fee_paise?: number;
+  delivery_quote?: {
+    handling_fee_paise?: number;
+    pickup_pincode?: string;
+    destination_pincode?: string;
+    weight_kg?: number;
+    zone?: string;
+  } | null;
   discount_paise: number;
   coupon_code?: string | null;
   total_paise: number;
@@ -55,6 +63,9 @@ interface Order {
     city: string;
     state: string;
     pincode: string;
+    delivery_quote?: {
+      handling_fee_paise?: number;
+    } | null;
   };
   shipment?: {
     courier: string;
@@ -587,10 +598,21 @@ export default function AdminOrdersPage() {
                     <span>-₹{(selectedOrder.discount_paise / 100).toLocaleString('en-IN')}</span>
                   </div>
                 )}
-                <div className="flex justify-between text-xs text-[#736B5E]">
-                  <span>Shipping:</span>
-                  <span className="text-emerald-700 font-semibold">FREE (Grand Launch)</span>
-                </div>
+                {(() => {
+                  const fee =
+                    selectedOrder.handling_fee_paise ??
+                    selectedOrder.delivery_quote?.handling_fee_paise ??
+                    selectedOrder.address_snapshot?.delivery_quote?.handling_fee_paise ??
+                    0;
+                  return (
+                    <div className="flex justify-between text-xs text-[#736B5E]">
+                      <span>Handling &amp; Delivery Fee (Shadowfax):</span>
+                      <span className={fee > 0 ? 'font-semibold text-[#1E1B15]' : 'text-emerald-700 font-semibold'}>
+                        {fee > 0 ? `₹${(fee / 100).toLocaleString('en-IN')}` : '₹0 (Included)'}
+                      </span>
+                    </div>
+                  );
+                })()}
                 <div className="border-t border-[#D5CDBD] pt-2 flex justify-between text-sm font-bold text-[#0F3E2E]">
                   <span>Total Amount:</span>
                   <span>₹{(selectedOrder.total_paise / 100).toLocaleString('en-IN')}</span>

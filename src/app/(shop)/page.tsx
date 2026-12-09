@@ -1,12 +1,18 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import clsx from 'clsx';
-import { getAllCategories } from '@/lib/catalog/data';
+import { getAllCategories, listFeaturedProducts } from '@/lib/catalog/data';
 import { cleanCategoryName } from '@/lib/catalog/utils';
+import {
+  buildCollectionsSubtitle,
+  getCollectionsDisplaySettings,
+  resolveCategoryCardFrame,
+} from '@/lib/catalog/collections-display';
 import { getHeroSettings } from '@/lib/hero/hero-store';
 import { OneShoppingJourneySection } from '@/components/shop/OneShoppingJourneySection';
 import { FeaturedProductsSection } from '@/components/shop/FeaturedProductsSection';
 import { WhyBarakahSection } from '@/components/shop/WhyBarakahSection';
+import { CategoryCardImage } from '@/components/shop/CategoryCardImage';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -18,9 +24,11 @@ export const metadata: Metadata = {
 };
 
 export default async function LandingPage() {
-  const [categories, hero] = await Promise.all([
+  const [categories, hero, featuredProducts, collectionsDisplay] = await Promise.all([
     getAllCategories(true),
     getHeroSettings(),
+    listFeaturedProducts(8),
+    getCollectionsDisplaySettings(),
   ]);
 
   // Dynamic responsive grid scaling matching user rules:
@@ -128,57 +136,38 @@ export default async function LandingPage() {
         />
 
         <div className="w-[min(1240px,92%)] mx-auto relative z-10">
-          {/* Section Header - Compact */}
+          {/* Section Header - Dynamic */}
           <div className="text-center max-w-[620px] mx-auto mb-6 sm:mb-8">
             <span className="text-[10px] font-bold tracking-[2.5px] text-[#b98725] uppercase mb-1.5 block">
-              OUR SIGNATURE WORLDS
+              {collectionsDisplay.eyebrow}
             </span>
             <h2 className="font-serif text-[28px] sm:text-[36px] font-bold text-[#2c2214] tracking-tight mb-2">
-              Curated Collections
+              {collectionsDisplay.title}
             </h2>
             <p className="text-[#685c4a] text-[13px] sm:text-[14px] leading-relaxed m-0">
-              {categories.length === 3
-                ? 'Three distinct pillars of purity, timeless elegance, and artisanal living — crafted with authentic devotion and barakah.'
-                : 'Distinct pillars of purity, timeless elegance, and artisanal living — crafted with authentic devotion and barakah.'}
+              {buildCollectionsSubtitle(categories.length, collectionsDisplay.subtitle)}
             </p>
           </div>
 
           {/* Dynamic Category Cards - Scaled dynamically based on count */}
-          <div className={clsx('grid gap-5 lg:gap-6', gridColsClass)}>
+          <div className={clsx('grid gap-5 lg:gap-6 items-stretch', gridColsClass)}>
             {categories.map((cat) => {
               const cleanName = cleanCategoryName(cat.name);
-              const fallbackImg =
-                cat.slug === 'bridal'
-                  ? '/images/home/category_bridal.jpg'
-                  : cat.slug === 'coconut-oil'
-                  ? '/images/home/category_coconut_oil.jpg'
-                  : '/images/home/category_naturals.jpg';
-              const imgUrl = cat.imageUrl || fallbackImg;
-              const eyebrowText =
-                cat.eyebrow ||
-                (cat.slug === 'bridal'
-                  ? 'FESTIVE & CEREMONIAL'
-                  : cat.slug === 'coconut-oil'
-                  ? 'HERITAGE OIL'
-                  : 'SOY CANDLES & LIVING');
+              const imgUrl = cat.imageUrl || '/images/home/barakah_hero_new.jpg';
+              const eyebrowText = cat.eyebrow || cleanName.toUpperCase();
               const descriptionText =
                 cat.description ||
                 cat.tagline ||
                 'Curated with authentic devotion, timeless heritage, and pure barakah.';
+              const frame = resolveCategoryCardFrame(cat.slug, collectionsDisplay);
 
               return (
                 <article
                   key={cat.id || cat.slug}
                   className="group relative bg-white rounded-xl overflow-hidden border border-[#EADFC8]/80 shadow-[0_8px_25px_rgba(75,56,20,0.05)] hover:shadow-[0_16px_40px_rgba(75,56,20,0.12)] hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between"
                 >
-                  {/* Image Frame */}
-                  <div className="relative h-[200px] sm:h-[220px] lg:h-[230px] overflow-hidden bg-[#f4eee3]">
-                    <img
-                      src={imgUrl}
-                      alt={cleanName}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
-                    />
-                  </div>
+                  {/* Dynamic Uncropped / Focal-Safe Image Frame */}
+                  <CategoryCardImage imgUrl={imgUrl} alt={cleanName} frame={frame} hoverZoom />
 
                   {/* Card Details */}
                   <div className="p-4 sm:p-5 flex flex-col flex-1 justify-between bg-white">
@@ -215,7 +204,7 @@ export default async function LandingPage() {
       <OneShoppingJourneySection />
 
       {/* 4. FEATURED PRODUCTS: 2 Rows of High-End Boutique Product Cards */}
-      <FeaturedProductsSection />
+      <FeaturedProductsSection initialProducts={featuredProducts} categories={categories} />
 
       {/* 5. WHY BARAKAH BAZAR: Heritage, Craftsmanship & Values */}
       <WhyBarakahSection />

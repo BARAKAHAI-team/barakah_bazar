@@ -13,7 +13,9 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const existing = (orderId ? getShipmentByOrderId(orderId) : null) || (awb ? getShipmentByAwb(awb) : null);
+  const existing =
+    (orderId ? await getShipmentByOrderId(orderId) : null) ||
+    (awb ? await getShipmentByAwb(awb) : null);
   if (!existing) {
     return NextResponse.json(
       { ok: false, error: { code: 'NOT_FOUND', message: 'Shipment not found for this order.' } },

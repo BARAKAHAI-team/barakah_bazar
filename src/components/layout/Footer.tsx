@@ -1,12 +1,54 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ShieldCheck, ArrowUpRight, Mail } from 'lucide-react';
+import { DEFAULT_NAV_CATEGORIES, NavCategory, cleanCategoryName } from '@/components/layout/Header';
+
+const CATEGORIES_CACHE_KEY = 'bz_nav_categories_cache_v5';
 
 export const Footer: React.FC = () => {
   const pathname = usePathname();
+  const [collections, setCollections] = useState<NavCategory[]>(DEFAULT_NAV_CATEGORIES);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(CATEGORIES_CACHE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed?.categories) && parsed.categories.length > 0) {
+          setCollections(parsed.categories);
+        }
+      }
+    } catch {}
+
+    const handleSynced = (e: Event) => {
+      const detail = (e as CustomEvent<NavCategory[]>).detail;
+      if (Array.isArray(detail) && detail.length > 0) {
+        setCollections(detail);
+      }
+    };
+
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === CATEGORIES_CACHE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue);
+          if (Array.isArray(parsed?.categories) && parsed.categories.length > 0) {
+            setCollections(parsed.categories);
+          }
+        } catch {}
+      }
+    };
+
+    window.addEventListener('bz_categories_synced', handleSynced);
+    window.addEventListener('storage', handleStorage);
+    return () => {
+      window.removeEventListener('bz_categories_synced', handleSynced);
+      window.removeEventListener('storage', handleStorage);
+    };
+  }, []);
+
   if (pathname?.startsWith('/admin')) {
     return null;
   }
@@ -49,33 +91,17 @@ export const Footer: React.FC = () => {
             Signature Collections
           </h4>
           <ul className="list-none p-0 m-0 space-y-1.5 text-[12.5px]">
-            <li>
-              <Link
-                href="/coconut-oil"
-                className="text-[#4D4233] hover:text-[#B8892D] transition-colors no-underline flex items-center justify-between group/link py-0.5"
-              >
-                <span>Kerala Pure Coconut Oil</span>
-                <ArrowUpRight size={13} className="text-[#968974] group-hover/link:text-[#B8892D] transition-colors" />
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/bridal"
-                className="text-[#4D4233] hover:text-[#B8892D] transition-colors no-underline flex items-center justify-between group/link py-0.5"
-              >
-                <span>Bridal Collections</span>
-                <ArrowUpRight size={13} className="text-[#968974] group-hover/link:text-[#B8892D] transition-colors" />
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/naturals"
-                className="text-[#4D4233] hover:text-[#B8892D] transition-colors no-underline flex items-center justify-between group/link py-0.5"
-              >
-                <span>Naturals</span>
-                <ArrowUpRight size={13} className="text-[#968974] group-hover/link:text-[#B8892D] transition-colors" />
-              </Link>
-            </li>
+            {collections.map((cat) => (
+              <li key={cat.slug}>
+                <Link
+                  href={`/${cat.slug}`}
+                  className="text-[#4D4233] hover:text-[#B8892D] transition-colors no-underline flex items-center justify-between group/link py-0.5"
+                >
+                  <span>{cleanCategoryName(cat.name)}</span>
+                  <ArrowUpRight size={13} className="text-[#968974] group-hover/link:text-[#B8892D] transition-colors" />
+                </Link>
+              </li>
+            ))}
             <li>
               <Link
                 href="/#why-barakah"
