@@ -414,8 +414,7 @@ const FeaturedProductCard: React.FC<{
               alt={`${product.name} view ${idx + 1}`}
               loading={idx === 0 ? 'eager' : 'lazy'}
               className={clsx(
-                'absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ease-in-out',
-                isApparel ? 'object-top' : 'object-center',
+                'absolute inset-0 w-full h-full object-contain object-center p-1 transition-opacity duration-300 ease-in-out',
                 idx === activeImageIdx ? 'opacity-100 z-1' : 'opacity-0 z-0',
                 !hasMultipleImages && isHovered && 'scale-103 transition-transform duration-500'
               )}

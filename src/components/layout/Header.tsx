@@ -404,7 +404,7 @@ export const Header: React.FC = () => {
     pathname === '/coconut-oil' || pathname?.startsWith('/coconut-oil/')
   );
   const whatsappDigits = (
-    process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '919036600668'
+    process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || '918951789665'
   ).replace(/\D/g, '');
   const wholesaleWhatsAppHref = `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
     'Hello Barakah Bazaar, I am interested in buying Kerala Pure Coconut Oil wholesale / bulk. Please share commercial pricing and MOQ.'
@@ -419,16 +419,16 @@ export const Header: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-40 transition-all duration-300">
-      {/* Live Admin Announcement Banner — matches Admin Ribbon Preview 1:1 */}
+      {/* Live Admin Announcement Banner — centered alignment matching Admin Ribbon Preview 1:1 */}
       {activeNotice && !noticeDismissed && (
         <div
-          className="w-full py-2.5 px-4 sm:px-[4.5%] flex items-center justify-between gap-3 text-xs font-medium border-b border-black/10 transition-all"
+          className="relative w-full py-2.5 px-10 sm:px-14 flex items-center justify-center text-xs font-medium border-b border-black/10 transition-all"
           style={{
             backgroundColor: activeNotice.bg_color || '#0F3E2E',
             color: activeNotice.text_color || '#F9F6EE',
           }}
         >
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center justify-center gap-2.5 flex-wrap text-center">
             {activeNotice.badge_text && (
               <span className="bg-white/20 px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase shrink-0">
                 {activeNotice.badge_text}
@@ -440,32 +440,30 @@ export const Header: React.FC = () => {
                 {activeNotice.highlight_text}
               </span>
             )}
-          </div>
-
-          <div className="flex items-center gap-3 shrink-0">
             {activeNotice.link_url && (
               <Link
                 href={activeNotice.link_url}
-                className="text-[11px] font-bold inline-flex items-center gap-1 opacity-90 hover:opacity-100 underline text-inherit whitespace-nowrap"
+                className="text-[11px] font-bold inline-flex items-center gap-1 opacity-95 hover:opacity-100 underline text-inherit whitespace-nowrap ml-1"
               >
                 <span>Shop Now</span>
                 <span>&rarr;</span>
               </Link>
             )}
-            <button
-              type="button"
-              aria-label="Dismiss announcement"
-              onClick={() => {
-                setNoticeDismissed(true);
-                try {
-                  sessionStorage.setItem('bz_dismissed_notice_id', activeNotice.id);
-                } catch {}
-              }}
-              className="p-1 opacity-75 hover:opacity-100 cursor-pointer bg-transparent border-0 text-inherit flex items-center justify-center"
-            >
-              <X size={13} />
-            </button>
           </div>
+
+          <button
+            type="button"
+            aria-label="Dismiss announcement"
+            onClick={() => {
+              setNoticeDismissed(true);
+              try {
+                sessionStorage.setItem('bz_dismissed_notice_id', activeNotice.id);
+              } catch {}
+            }}
+            className="absolute right-2.5 sm:right-4 top-1/2 -translate-y-1/2 p-1.5 opacity-75 hover:opacity-100 cursor-pointer bg-transparent border-0 text-inherit flex items-center justify-center"
+          >
+            <X size={13} />
+          </button>
         </div>
       )}
 
@@ -1153,7 +1151,7 @@ export const Header: React.FC = () => {
           onClick={() => setWholesaleModalOpen(false)}
         >
           <div
-            className="w-full max-w-md bg-white rounded-2xl border border-[#EADFC8] shadow-2xl overflow-hidden"
+            className="w-full max-w-lg bg-white rounded-2xl border border-[#EADFC8] shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-6 py-4 bg-[#FAF7F2] border-b border-[#EADFC8] flex items-center justify-between">
@@ -1198,15 +1196,15 @@ export const Header: React.FC = () => {
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => setWholesaleModalOpen(false)}
-                  className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#15803D] hover:bg-[#166534] text-white rounded-lg text-xs font-bold uppercase tracking-wider no-underline shadow-sm transition-colors"
+                  className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 bg-[#15803D] hover:bg-[#166534] text-white rounded-lg text-xs font-bold uppercase tracking-wider no-underline shadow-sm transition-colors whitespace-nowrap"
                 >
-                  <MessageCircle size={15} />
-                  <span>Contact on WhatsApp</span>
+                  <MessageCircle size={15} className="shrink-0" />
+                  <span className="whitespace-nowrap">Contact on WhatsApp (+91 89517 89665)</span>
                 </a>
                 <button
                   type="button"
                   onClick={() => setWholesaleModalOpen(false)}
-                  className="px-4 py-3 border border-[#EADFC8] bg-white hover:bg-[#FAF7F2] text-stone-700 rounded-lg text-xs font-semibold cursor-pointer"
+                  className="px-4 py-3 border border-[#EADFC8] bg-white hover:bg-[#FAF7F2] text-stone-700 rounded-lg text-xs font-semibold cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   Close
                 </button>

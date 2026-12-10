@@ -246,27 +246,24 @@ export default function AdminBannersPage() {
         </span>
 
         <div
-          className="rounded-lg p-3 sm:px-6 shadow-inner flex flex-wrap items-center justify-between gap-3 text-xs font-medium transition-all"
+          className="rounded-lg py-2.5 px-6 sm:px-10 shadow-inner flex flex-wrap items-center justify-center gap-2.5 text-xs font-medium text-center transition-all"
           style={{ backgroundColor: bgColor, color: textColor }}
         >
-          <div className="flex items-center gap-2 flex-wrap">
-            {badgeText && (
-              <span className="bg-white/20 px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase">
-                {badgeText}
-              </span>
-            )}
-            <span>
-              {text || '✨ Special Announcement: Free Shipping on Orders Above ₹1,499!'}
+          {badgeText && (
+            <span className="bg-white/20 px-2 py-0.5 rounded text-[10px] font-bold tracking-wider uppercase">
+              {badgeText}
             </span>
-            {highlightText && (
-              <span className="font-bold underline decoration-white/60">
-                {highlightText}
-              </span>
-            )}
-          </div>
-
+          )}
+          <span>
+            {text || '✨ Special Announcement: Free Shipping on Orders Above ₹1,499!'}
+          </span>
+          {highlightText && (
+            <span className="font-bold underline decoration-white/60">
+              {highlightText}
+            </span>
+          )}
           {linkUrl && (
-            <span className="text-[11px] font-bold flex items-center gap-1 opacity-90 hover:opacity-100 underline">
+            <span className="text-[11px] font-bold inline-flex items-center gap-1 opacity-95 hover:opacity-100 underline ml-1">
               <span>Shop Now</span>
               <span>&rarr;</span>
             </span>

@@ -315,7 +315,7 @@ export const NaturalsClientPage: React.FC<NaturalsClientPageProps> = ({ category
                   key={product.id}
                   className="group flex flex-col bg-white rounded-xl border border-[#E5DAC6] overflow-hidden shadow-xs hover:shadow-md hover:-translate-y-1 transition-all duration-300"
                 >
-                  {/* Image Frame */}
+                  {/* Image Frame (object-contain prevents cropping product images) */}
                   <div className="relative aspect-[4/5] overflow-hidden bg-[#FBF7F0]">
                     <Link href={`/${product.category_slug}/${product.slug}`} className="relative block w-full h-full no-underline">
                       <Image
@@ -324,7 +324,7 @@ export const NaturalsClientPage: React.FC<NaturalsClientPageProps> = ({ category
                         fill
                         sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
                         className={clsx(
-                          'object-cover object-center transition-all duration-500 group-hover:scale-105',
+                          'object-contain object-center p-1 transition-all duration-500 group-hover:scale-103',
                           secondaryImage && secondaryImage !== primaryImage ? 'group-hover:opacity-0' : ''
                         )}
                       />
@@ -334,7 +334,7 @@ export const NaturalsClientPage: React.FC<NaturalsClientPageProps> = ({ category
                           alt={`${product.name} Alternate View`}
                           fill
                           sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                          className="object-cover object-center opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+                          className="object-contain object-center p-1 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
                         />
                       )}
                     </Link>

@@ -249,7 +249,7 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
                 fill
                 priority
                 sizes="(max-width: 1024px) 100vw, 50vw"
-                className="object-cover object-center"
+                className="object-contain object-center p-1"
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center p-8 bg-amber-50">
@@ -290,7 +290,7 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
                       alt={img.alt || `Thumbnail ${idx + 1}`}
                       fill
                       sizes="80px"
-                      className="object-cover object-center"
+                      className="object-contain object-center"
                     />
                   )}
                 </button>
