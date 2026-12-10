@@ -238,7 +238,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) 
                   fill
                   sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
                   className={clsx(
-                    'object-cover object-center transition-all duration-300 group-hover:scale-102',
+                    'object-contain object-center p-1 transition-all duration-300 group-hover:scale-102',
                     secondaryImage ? 'group-hover:opacity-0' : ''
                   )}
                 />
@@ -248,7 +248,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) 
                     alt={product.images?.[1]?.alt || `${product.name} alternate view`}
                     fill
                     sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                    className="object-cover object-center opacity-0 group-hover:opacity-100 transition-opacity duration-300"
+                    className="object-contain object-center p-1 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
                   />
                 )}
               </>

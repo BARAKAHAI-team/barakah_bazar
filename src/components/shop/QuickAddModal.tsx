@@ -271,13 +271,13 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
         {/* Product Summary Row */}
         <div className="p-5 flex gap-4 items-start bg-[#FAF7F2]/60 border-b border-[#EADFC8]/40">
           <div className="shrink-0 space-y-1.5">
-            <div className="relative w-20 h-24 rounded-lg overflow-hidden border border-[#EADFC8] bg-white">
+            <div className="relative w-20 h-24 rounded-lg overflow-hidden border border-[#EADFC8] bg-[#FAF7F0]">
               <Image
                 src={activePreviewImage}
                 alt={validGallery[activeImageIdx]?.alt || product.name}
                 fill
                 sizes="80px"
-                className="object-cover object-top"
+                className="object-contain object-center"
               />
             </div>
             {validGallery.length > 1 && (

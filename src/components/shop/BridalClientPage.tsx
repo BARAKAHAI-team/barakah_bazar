@@ -296,7 +296,7 @@ export const BridalClientPage: React.FC<BridalClientPageProps> = ({ category, in
                   key={product.id}
                   className="group flex flex-col bg-white rounded-xl border border-[#E5DAC6] overflow-hidden shadow-xs hover:shadow-md hover:-translate-y-1 transition-all duration-300"
                 >
-                  {/* Image Frame with 3:4 portrait ratio for couture */}
+                  {/* Image Frame with 3:4 portrait ratio (object-contain avoids trimming faces or hems) */}
                   <div className="relative aspect-[3/4] overflow-hidden bg-[#FBF7F0]">
                     <Link href={`/${product.category_slug}/${product.slug}`} className="relative block w-full h-full no-underline">
                       <Image
@@ -305,7 +305,7 @@ export const BridalClientPage: React.FC<BridalClientPageProps> = ({ category, in
                         fill
                         sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
                         className={clsx(
-                          'object-cover object-center transition-all duration-500 group-hover:scale-105',
+                          'object-contain object-center p-1 transition-all duration-500 group-hover:scale-103',
                           secondaryImage ? 'group-hover:opacity-0' : ''
                         )}
                       />
@@ -315,7 +315,7 @@ export const BridalClientPage: React.FC<BridalClientPageProps> = ({ category, in
                           alt={`${product.name} Detailing View`}
                           fill
                           sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                          className="object-cover object-center opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+                          className="object-contain object-center p-1 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
                         />
                       )}
                     </Link>

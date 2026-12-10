@@ -310,7 +310,7 @@ export const DynamicCategoryClientPage: React.FC<DynamicCategoryClientPageProps>
                           fill
                           sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
                           className={clsx(
-                            'object-cover object-center transition-all duration-500 group-hover:scale-105',
+                            'object-contain object-center p-1 transition-all duration-500 group-hover:scale-103',
                             secondaryImage && secondaryImage !== primaryImage ? 'group-hover:opacity-0' : ''
                           )}
                         />
@@ -320,7 +320,7 @@ export const DynamicCategoryClientPage: React.FC<DynamicCategoryClientPageProps>
                             alt={`${product.name} Alternate View`}
                             fill
                             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                            className="object-cover object-center opacity-0 group-hover:opacity-100 transition-opacity duration-500"
+                            className="object-contain object-center p-1 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
                           />
                         )}
                       </Link>
