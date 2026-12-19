@@ -49,27 +49,27 @@ export const CoconutOilClientPage: React.FC<CoconutOilClientPageProps> = ({ cate
   }, [initialProducts]);
 
   // Prefer live product images from DB/Cloudinary first; fall back to local curated assets only if none exist
-  const getProductImage = (product: CatalogProduct, index: number = 0): string => {
-    if (product.images && product.images.length > index && product.images[index]?.storage_path) {
-      return product.images[index].storage_path;
+  const getProductImage = (product: CatalogProduct): string => {
+    if (product.images?.[0]?.storage_path) {
+      return product.images[0].storage_path;
     }
-    if (index === 0 && product.thumbnail_url) {
+    if (product.thumbnail_url) {
       return product.thumbnail_url;
     }
     if (product.slug.includes('500ml') && !product.slug.includes('uruli')) {
-      return index === 0 ? '/images/home/products/oil_500ml_a.jpg' : '/images/home/products/oil_500ml_b.jpg';
+      return '/images/home/products/oil_500ml_a.jpg';
     }
     if (product.slug.includes('300ml')) {
-      return index === 0 ? '/images/home/products/oil_300ml_a.jpg' : '/images/home/products/oil_300ml_b.jpg';
+      return '/images/home/products/oil_300ml_a.jpg';
     }
     if (product.slug.includes('1-litre')) {
-      return index === 0 ? '/images/oil/product-4.jpeg' : '/images/oil/product-1.jpeg';
+      return '/images/oil/product-4.jpeg';
     }
     if (product.slug.includes('uruli')) {
-      return index === 0 ? '/images/oil/product-5.jpeg' : '/images/home/category_coconut_oil.jpg';
+      return '/images/oil/product-5.jpeg';
     }
     if (product.slug.includes('hair-oil')) {
-      return index === 0 ? '/images/oil/product-2.jpeg' : '/images/oil/product-3.jpeg';
+      return '/images/oil/product-2.jpeg';
     }
     return category?.imageUrl || '/images/home/products/oil_500ml_a.jpg';
   };
@@ -174,7 +174,7 @@ export const CoconutOilClientPage: React.FC<CoconutOilClientPageProps> = ({ cate
       return;
     }
 
-    const quickAddData = buildQuickAddProductData(product, getProductImage(product, 0));
+    const quickAddData = buildQuickAddProductData(product, getProductImage(product));
     setModalProduct(quickAddData);
     setIsModalOpen(true);
   };
@@ -290,8 +290,7 @@ export const CoconutOilClientPage: React.FC<CoconutOilClientPageProps> = ({ cate
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
             {filteredProducts.map((product) => {
-              const primaryImage = getProductImage(product, 0);
-              const secondaryImage = getProductImage(product, 1);
+              const primaryImage = getProductImage(product);
               const primaryVariant = product.variants[0];
               const isSoldOut = product.variants.every((v) => v.stock === 0);
               const hasMultipleVariants = product.variants.length > 1;
@@ -313,20 +312,8 @@ export const CoconutOilClientPage: React.FC<CoconutOilClientPageProps> = ({ cate
                         alt={product.name}
                         fill
                         sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                        className={clsx(
-                          'object-contain object-center p-1 transition-all duration-500 group-hover:scale-103',
-                          secondaryImage ? 'group-hover:opacity-0' : ''
-                        )}
+                        className="object-contain object-center p-1 transition-transform duration-500 group-hover:scale-103"
                       />
-                      {secondaryImage && (
-                        <Image
-                          src={secondaryImage}
-                          alt={`${product.name} Alternate View`}
-                          fill
-                          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                          className="object-contain object-center p-1 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-                        />
-                      )}
                     </Link>
 
                     {/* Wishlist Button */}

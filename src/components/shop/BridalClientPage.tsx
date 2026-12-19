@@ -49,18 +49,18 @@ export const BridalClientPage: React.FC<BridalClientPageProps> = ({ category, in
   }, [initialProducts]);
 
   // Prefer live product images from DB/Cloudinary first; fall back to local curated assets only if none exist
-  const getProductImage = (product: CatalogProduct, index: number = 0): string => {
-    if (product.images && product.images.length > index && product.images[index]?.storage_path) {
-      return product.images[index].storage_path;
+  const getProductImage = (product: CatalogProduct): string => {
+    if (product.images?.[0]?.storage_path) {
+      return product.images[0].storage_path;
     }
-    if (index === 0 && product.thumbnail_url) {
+    if (product.thumbnail_url) {
       return product.thumbnail_url;
     }
     if (product.slug.includes('dusty-rose') || product.slug.includes('rose-luxury')) {
-      return index === 0 ? '/images/home/products/bridal_suit_a.jpg' : '/images/home/products/bridal_suit_b.jpg';
+      return '/images/home/products/bridal_suit_a.jpg';
     }
     if (product.slug.includes('plum') || product.slug.includes('lehenga')) {
-      return index === 0 ? '/images/home/products/bridal_lehenga_a.jpg' : '/images/home/products/bridal_lehenga_b.jpg';
+      return '/images/home/products/bridal_lehenga_a.jpg';
     }
     return category?.imageUrl || '/images/bridal/bridal-01.jpeg';
   };
@@ -165,7 +165,7 @@ export const BridalClientPage: React.FC<BridalClientPageProps> = ({ category, in
       return;
     }
 
-    const quickAddData = buildQuickAddProductData(product, getProductImage(product, 0));
+    const quickAddData = buildQuickAddProductData(product, getProductImage(product));
     setModalProduct(quickAddData);
     setIsModalOpen(true);
   };
@@ -283,8 +283,7 @@ export const BridalClientPage: React.FC<BridalClientPageProps> = ({ category, in
             {filteredProducts.map((product) => {
               const primaryVariant = product.variants[0] || { price_paise: 0, stock: 0 };
               const isSoldOut = product.variants.every((v) => v.stock === 0);
-              const primaryImage = getProductImage(product, 0);
-              const secondaryImage = getProductImage(product, 1);
+              const primaryImage = getProductImage(product);
               const isWishlisted = !!wishlistedIds[product.id];
               const isAdding = addingId === product.id;
               const isAdded = !!addedIds[product.id];
@@ -304,20 +303,8 @@ export const BridalClientPage: React.FC<BridalClientPageProps> = ({ category, in
                         alt={product.name}
                         fill
                         sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                        className={clsx(
-                          'object-contain object-center p-1 transition-all duration-500 group-hover:scale-103',
-                          secondaryImage ? 'group-hover:opacity-0' : ''
-                        )}
+                        className="object-contain object-center p-1 transition-transform duration-500 group-hover:scale-103"
                       />
-                      {secondaryImage && (
-                        <Image
-                          src={secondaryImage}
-                          alt={`${product.name} Detailing View`}
-                          fill
-                          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                          className="object-contain object-center p-1 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-                        />
-                      )}
                     </Link>
 
                     {/* Badge */}

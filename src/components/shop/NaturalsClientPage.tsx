@@ -49,18 +49,18 @@ export const NaturalsClientPage: React.FC<NaturalsClientPageProps> = ({ category
   }, [initialProducts]);
 
   // Prefer live product images from DB/Cloudinary first; fall back to local curated assets only if none exist
-  const getProductImage = (product: CatalogProduct, index: number = 0): string => {
-    if (product.images && product.images.length > index && product.images[index]?.storage_path) {
-      return product.images[index].storage_path;
+  const getProductImage = (product: CatalogProduct): string => {
+    if (product.images?.[0]?.storage_path) {
+      return product.images[0].storage_path;
     }
-    if (index === 0 && product.thumbnail_url) {
+    if (product.thumbnail_url) {
       return product.thumbnail_url;
     }
     if (product.slug.includes('rose') || product.slug.includes('trio-rose')) {
-      return index === 0 ? '/images/home/products/candle_rose_a.jpg' : '/images/home/products/candle_rose_b.jpg';
+      return '/images/home/products/candle_rose_a.jpg';
     }
     if (product.slug.includes('urli') || product.slug.includes('oud')) {
-      return index === 0 ? '/images/home/products/candle_oud_a.jpg' : '/images/home/products/candle_oud_b.jpg';
+      return '/images/home/products/candle_oud_a.jpg';
     }
     if (product.slug.includes('bubble')) {
       return '/images/naturals/luxe-bubble-glow.jpg';
@@ -177,7 +177,7 @@ export const NaturalsClientPage: React.FC<NaturalsClientPageProps> = ({ category
       return;
     }
 
-    const quickAddData = buildQuickAddProductData(product, getProductImage(product, 0));
+    const quickAddData = buildQuickAddProductData(product, getProductImage(product));
     setModalProduct(quickAddData);
     setIsModalOpen(true);
   };
@@ -295,8 +295,7 @@ export const NaturalsClientPage: React.FC<NaturalsClientPageProps> = ({ category
             {filteredProducts.map((product) => {
               const primaryVariant = product.variants[0] || { price_paise: 0, stock: 0 };
               const isSoldOut = product.variants.every((v) => v.stock === 0);
-              const primaryImage = getProductImage(product, 0);
-              const secondaryImage = getProductImage(product, 1);
+              const primaryImage = getProductImage(product);
               const isWishlisted = !!wishlistedIds[product.id];
               const isAdding = addingId === product.id;
               const isAdded = !!addedIds[product.id];
@@ -323,20 +322,8 @@ export const NaturalsClientPage: React.FC<NaturalsClientPageProps> = ({ category
                         alt={product.name}
                         fill
                         sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                        className={clsx(
-                          'object-contain object-center p-1 transition-all duration-500 group-hover:scale-103',
-                          secondaryImage && secondaryImage !== primaryImage ? 'group-hover:opacity-0' : ''
-                        )}
+                        className="object-contain object-center p-1 transition-transform duration-500 group-hover:scale-103"
                       />
-                      {secondaryImage && secondaryImage !== primaryImage && (
-                        <Image
-                          src={secondaryImage}
-                          alt={`${product.name} Alternate View`}
-                          fill
-                          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                          className="object-contain object-center p-1 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-                        />
-                      )}
                     </Link>
 
                     {/* Badge */}
