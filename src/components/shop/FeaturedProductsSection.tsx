@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { ShoppingBag, Heart, Star, Check, ArrowRight } from 'lucide-react';
@@ -292,8 +292,6 @@ const FeaturedProductCard: React.FC<{
   onToggleWishlist,
 }) => {
   const [activeImageIdx, setActiveImageIdx] = useState(0);
-  const [isHovered, setIsHovered] = useState(false);
-  const cycleTimerRef = useRef<NodeJS.Timeout | null>(null);
   const touchStartXRef = useRef<number | null>(null);
   const preloadedRef = useRef(false);
 
@@ -301,7 +299,7 @@ const FeaturedProductCard: React.FC<{
   const hasMultipleImages = images.length > 1;
   const isApparel = product.categorySlug === 'bridal';
 
-  // Preload secondary images on first hover or card interaction
+  // Preload alternate images when a touch gesture starts
   const preloadImages = useCallback(() => {
     if (preloadedRef.current || !hasMultipleImages) return;
     preloadedRef.current = true;
@@ -310,44 +308,6 @@ const FeaturedProductCard: React.FC<{
       img.src = images[i];
     }
   }, [images, hasMultipleImages]);
-
-  // Handle desktop hover cycling
-  const handleMouseEnter = () => {
-    setIsHovered(true);
-    preloadImages();
-
-    // Check prefers-reduced-motion
-    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReducedMotion || !hasMultipleImages) {
-      if (hasMultipleImages) setActiveImageIdx(1);
-      return;
-    }
-
-    // Immediately switch to 2nd image on hover
-    setActiveImageIdx(1);
-
-    // If 3+ images, cycle every 1.2s
-    if (images.length >= 3) {
-      cycleTimerRef.current = setInterval(() => {
-        setActiveImageIdx((prev) => (prev + 1) % images.length);
-      }, 1200);
-    }
-  };
-
-  const handleMouseLeave = () => {
-    setIsHovered(false);
-    if (cycleTimerRef.current) {
-      clearInterval(cycleTimerRef.current);
-      cycleTimerRef.current = null;
-    }
-    setActiveImageIdx(0);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (cycleTimerRef.current) clearInterval(cycleTimerRef.current);
-    };
-  }, []);
 
   // Mobile Touch Swipe Handling
   const handleTouchStart = (e: React.TouchEvent) => {
@@ -388,8 +348,6 @@ const FeaturedProductCard: React.FC<{
 
   return (
     <div
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
       className={clsx(
         'group h-full flex flex-col justify-between bg-white rounded-xl overflow-hidden border border-[#E5DAC6] transition-all duration-200 relative select-none',
         // Hover styles strictly scoped to hover-capable devices
@@ -416,7 +374,7 @@ const FeaturedProductCard: React.FC<{
               className={clsx(
                 'absolute inset-0 w-full h-full object-contain object-center p-1 transition-opacity duration-300 ease-in-out',
                 idx === activeImageIdx ? 'opacity-100 z-1' : 'opacity-0 z-0',
-                !hasMultipleImages && isHovered && 'scale-103 transition-transform duration-500'
+                !hasMultipleImages && 'group-hover:scale-103 transition-transform duration-500'
               )}
             />
           ))}

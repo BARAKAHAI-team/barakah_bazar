@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The address lookup reads its compressed postal directory from disk.
+  serverExternalPackages: ['india-pincode'],
+  outputFileTracingIncludes: {
+    '/api/geo/search': ['./node_modules/india-pincode/data/pincodes.json.gz'],
+  },
   turbopack: {
     rules: {
       "*.css": {

@@ -70,6 +70,7 @@ body {
 
 /* Custom scrollbar for modern e-commerce */
 html {
+  scrollbar-gutter: stable;
   scroll-behavior: smooth;
 }
 

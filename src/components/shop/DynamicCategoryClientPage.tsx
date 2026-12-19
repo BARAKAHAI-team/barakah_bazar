@@ -1,5 +1,6 @@
 'use client';
 
+import { cleanWhatsAppText } from '@/lib/notify/whatsapp-text';
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -50,9 +51,9 @@ export const DynamicCategoryClientPage: React.FC<DynamicCategoryClientPageProps>
     return ['All', ...Array.from(subs)];
   }, [initialProducts]);
 
-  const getProductImage = (product: CatalogProduct, index: number = 0): string => {
-    if (product.images && product.images.length > index && product.images[index]?.storage_path) {
-      return product.images[index].storage_path;
+  const getProductImage = (product: CatalogProduct): string => {
+    if (product.images?.[0]?.storage_path) {
+      return product.images[0].storage_path;
     }
     return product.thumbnail_url || category.imageUrl || '/images/home/products/oil_500ml_a.jpg';
   };
@@ -156,7 +157,7 @@ export const DynamicCategoryClientPage: React.FC<DynamicCategoryClientPageProps>
       return;
     }
 
-    const quickAddData = buildQuickAddProductData(product, getProductImage(product, 0));
+    const quickAddData = buildQuickAddProductData(product, getProductImage(product));
     setModalProduct(quickAddData);
     setIsModalOpen(true);
   };
@@ -286,8 +287,7 @@ export const DynamicCategoryClientPage: React.FC<DynamicCategoryClientPageProps>
               {filteredProducts.map((product) => {
                 const primaryVariant = product.variants[0] || { price_paise: 0, stock: 0 };
                 const isSoldOut = product.variants.every((v) => v.stock === 0);
-                const primaryImage = getProductImage(product, 0);
-                const secondaryImage = getProductImage(product, 1);
+                const primaryImage = getProductImage(product);
                 const isWishlisted = !!wishlistedIds[product.id];
                 const isAdding = addingId === product.id;
                 const isAdded = !!addedIds[product.id];
@@ -309,20 +309,8 @@ export const DynamicCategoryClientPage: React.FC<DynamicCategoryClientPageProps>
                           alt={product.name}
                           fill
                           sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                          className={clsx(
-                            'object-contain object-center p-1 transition-all duration-500 group-hover:scale-103',
-                            secondaryImage && secondaryImage !== primaryImage ? 'group-hover:opacity-0' : ''
-                          )}
+                          className="object-contain object-center p-1 transition-transform duration-500 group-hover:scale-103"
                         />
-                        {secondaryImage && secondaryImage !== primaryImage && (
-                          <Image
-                            src={secondaryImage}
-                            alt={`${product.name} Alternate View`}
-                            fill
-                            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                            className="object-contain object-center p-1 opacity-0 group-hover:opacity-100 transition-opacity duration-500"
-                          />
-                        )}
                       </Link>
 
                       {/* Badge */}
@@ -463,7 +451,7 @@ export const DynamicCategoryClientPage: React.FC<DynamicCategoryClientPageProps>
             Our concierge team is available to assist you with bespoke requests, bulk orders, or product details.
           </p>
           <a
-            href={`https://wa.me/918951789665?text=${encodeURIComponent(`Hello BarakahBazar, I would like to inquire about ${category.name}.`)}`}
+            href={`https://wa.me/918951789665?text=${encodeURIComponent(`Hello BarakahBazar, I would like to inquire about ${cleanWhatsAppText(category.name)}.`)}`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#1A1A17] hover:bg-[#B8892D] text-white rounded-lg text-xs font-bold uppercase tracking-wider transition-colors no-underline"

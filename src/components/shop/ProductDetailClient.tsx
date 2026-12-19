@@ -1,10 +1,11 @@
 'use client';
 
+import { cleanWhatsAppText } from '@/lib/notify/whatsapp-text';
 import React, { useState } from 'react';
 import Image from 'next/image';
 import clsx from 'clsx';
 import { Heart, ShoppingBag, Check } from 'lucide-react';
-import { CatalogProduct, CatalogVariant } from '@/lib/catalog/types';
+import { CatalogProduct } from '@/lib/catalog/types';
 import { Price } from '@/components/ui/Price';
 import { UnitPrice } from '@/components/ui/UnitPrice';
 import { Badge } from '@/components/ui/Badge';
@@ -29,13 +30,32 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
   initialReviews,
 }) => {
   const { toast } = useToast();
-  const [selectedVariant, setSelectedVariant] = useState<CatalogVariant>(product.variants[0]);
+  const [variantId, setVariantId] = useState(product.variants[0]?.id);
   const [quantity, setQuantity] = useState(1);
   const [addingToCart, setAddingToCart] = useState(false);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
 
   const isBridal = product.category_slug === 'bridal';
+  const selectedVariant = product.variants.find((variant) => variant.id === variantId) || product.variants[0];
+
+  if (!selectedVariant) {
+    const photo = product.images.find((image) => image.storage_path)?.storage_path || product.thumbnail_url;
+    return (
+      <div className="grid gap-6 lg:grid-cols-2">
+        {photo && (
+          <div className="relative aspect-[3/4] bg-[#FAF7F0]">
+            <Image src={photo} alt={product.name} fill sizes="(max-width: 1024px) 100vw, 50vw" className="object-contain" />
+          </div>
+        )}
+        <div className="space-y-4">
+          <h1 className="font-serif text-3xl">{product.name}</h1>
+          <p role="status">This product is currently unavailable.</p>
+          {product.description && <p>{product.description}</p>}
+        </div>
+      </div>
+    );
+  }
 
   // Stock status
   const stock = selectedVariant.stock;
@@ -88,7 +108,7 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
       product.variants.find((v) => v.option_values['Size'] === newSize) ||
       product.variants[0];
 
-    setSelectedVariant(matched);
+    setVariantId(matched.id);
     if (quantity > matched.stock && matched.stock > 0) {
       setQuantity(matched.stock);
     }
@@ -105,7 +125,7 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
       product.variants.find((v) => v.option_values['Colour'] === newColour) ||
       product.variants[0];
 
-    setSelectedVariant(matched);
+    setVariantId(matched.id);
     setSelectedImageIndex(0);
     if (quantity > matched.stock && matched.stock > 0) {
       setQuantity(matched.stock);
@@ -122,7 +142,7 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
       ) ||
       product.variants.find((v) => v.option_values['Pack size'] === newPack) ||
       product.variants[0];
-    setSelectedVariant(matched);
+    setVariantId(matched.id);
     if (quantity > matched.stock && matched.stock > 0) {
       setQuantity(matched.stock);
     }
@@ -455,7 +475,7 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
                     selectedValue={selectedVariant.label}
                     onChange={(labelVal) => {
                       const matched = product.variants.find((v) => v.label === labelVal) || product.variants[0];
-                      setSelectedVariant(matched);
+                      setVariantId(matched.id);
                     }}
                   />
                 </div>
@@ -514,7 +534,7 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
             <div>
               <a
                 href={`https://wa.me/${SITE_CONFIG.whatsappNumber}?text=${encodeURIComponent(
-                  `Hi Barakah Bazaar, I would like to inquire about ${product.name} (SKU: ${selectedVariant.sku}).`
+                  `Hi Barakah Bazaar, I would like to inquire about ${cleanWhatsAppText(product.name)} (SKU: ${selectedVariant.sku}).`
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"

@@ -30,7 +30,6 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) 
   const primaryVariant = product.variants[0];
   const isBridal = product.category_slug === 'bridal';
   const primaryImage = product.images?.[0]?.storage_path;
-  const secondaryImage = product.images?.[1]?.storage_path;
 
   // Extract unique sizes if this is a sized apparel/item
   const uniqueSizes = Array.from(
@@ -231,27 +230,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) 
             )}
           >
             {primaryImage ? (
-              <>
-                <Image
-                  src={primaryImage}
-                  alt={product.images?.[0]?.alt || product.name}
-                  fill
-                  sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                  className={clsx(
-                    'object-contain object-center p-1 transition-all duration-300 group-hover:scale-102',
-                    secondaryImage ? 'group-hover:opacity-0' : ''
-                  )}
-                />
-                {secondaryImage && (
-                  <Image
-                    src={secondaryImage}
-                    alt={product.images?.[1]?.alt || `${product.name} alternate view`}
-                    fill
-                    sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
-                    className="object-contain object-center p-1 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-                  />
-                )}
-              </>
+              <Image
+                src={primaryImage}
+                alt={product.images?.[0]?.alt || product.name}
+                fill
+                sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+                className="object-contain object-center p-1 transition-transform duration-300 group-hover:scale-102"
+              />
             ) : (
               <div className="w-full h-full flex items-center justify-center p-4">
                 <span className="text-xs text-[var(--ink-muted)] text-center font-medium line-clamp-3 select-none px-2">

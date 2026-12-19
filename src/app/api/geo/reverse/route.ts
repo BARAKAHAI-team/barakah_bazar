@@ -6,9 +6,10 @@ export async function GET(req: NextRequest) {
     const lat = searchParams.get('lat');
     const lng = searchParams.get('lng');
 
-    if (!lat || !lng) {
+    if (!lat?.trim() || !lng?.trim() || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng)) ||
+        Math.abs(Number(lat)) > 90 || Math.abs(Number(lng)) > 180) {
       return NextResponse.json(
-        { ok: false, error: 'Latitude and Longitude are required' },
+        { ok: false, error: 'Valid latitude and longitude are required' },
         { status: 400 }
       );
     }
@@ -22,6 +23,7 @@ export async function GET(req: NextRequest) {
         'User-Agent': 'BarakahBazar/1.0 (support@barakahbazar.com)',
         'Accept-Language': 'en-IN,en;q=0.9',
       },
+      signal: AbortSignal.timeout(5000),
       next: { revalidate: 3600 }, // Cache reverse geocode for 1 hour
     });
 
@@ -33,7 +35,10 @@ export async function GET(req: NextRequest) {
     }
 
     const data = await res.json();
-    const addr = data.address || {};
+    if (!data.address) {
+      return NextResponse.json({ ok: false, error: 'No address found' }, { status: 404 });
+    }
+    const addr = data.address;
 
     // Extract city (handling Indian urban & rural hierarchy)
     const city =
@@ -49,10 +54,8 @@ export async function GET(req: NextRequest) {
     const state = addr.state || '';
 
     // Indian 6-digit Pincode (postcode)
-    let pincode = (addr.postcode || '').replace(/\D/g, '');
-    if (pincode.length > 6) {
-      pincode = pincode.slice(0, 6);
-    }
+    const postcode = String(addr.postcode || '').replace(/\s/g, '');
+    const pincode = /^[1-9]\d{5}$/.test(postcode) ? postcode : '';
 
     // Suggested address line 1
     const roadParts = [
@@ -75,9 +78,9 @@ export async function GET(req: NextRequest) {
         displayName: data.display_name || '',
       },
     });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { ok: false, error: err.message || 'Geocoding failed' },
+      { ok: false, error: 'Geocoding failed' },
       { status: 500 }
     );
   }

@@ -6,9 +6,23 @@ function hasSupabasePublic(): boolean {
   return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 }
 
+// JSONB may contain numeric sizes or structured values that cannot be rendered as text.
+function displayFields(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const fields: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(value)) {
+    const text = (Array.isArray(raw) ? raw : [raw])
+      .filter((part) => typeof part === 'string' || typeof part === 'number')
+      .join(', ').trim();
+    if (text) fields[key] = text;
+  }
+  return fields;
+}
+
 function mapSupabaseProductRow(p: any, fallbackCategorySlug = 'bridal'): CatalogProduct {
+  const categorySlug = p.categories?.slug || fallbackCategorySlug;
   const variants = [...(p.product_variants || [])]
-    .filter((v: any) => v.is_active !== false)
+    .filter((v: any) => v?.id && v.is_active !== false)
     .sort(
       (a: any, b: any) =>
         (a.sort_order ?? 0) - (b.sort_order ?? 0) ||
@@ -19,7 +33,7 @@ function mapSupabaseProductRow(p: any, fallbackCategorySlug = 'bridal'): Catalog
       product_id: p.id,
       sku: v.sku,
       label: v.label,
-      option_values: v.option_values || {},
+      option_values: categorySlug === 'bridal' ? displayFields(v.option_values) : (v.option_values || {}),
       price_paise: v.price_paise,
       compare_at_price_paise: v.compare_at_price_paise,
       stock: v.stock,
@@ -33,7 +47,7 @@ function mapSupabaseProductRow(p: any, fallbackCategorySlug = 'bridal'): Catalog
     .map((img: any) => ({
       id: img.id,
       variant_id: img.variant_id || null,
-      color: img.color || null,
+      color: typeof img.color === 'string' ? img.color : null,
       storage_path: img.storage_path,
       alt: img.alt || p.name,
       sort_order: img.sort_order || 0,
@@ -43,12 +57,12 @@ function mapSupabaseProductRow(p: any, fallbackCategorySlug = 'bridal'): Catalog
   return {
     id: p.id,
     category_id: p.category_id,
-    category_slug: p.categories?.slug || fallbackCategorySlug,
+    category_slug: categorySlug,
     slug: p.slug,
     name: p.name,
     short_description: p.short_description,
     description: p.description,
-    attributes: p.attributes || {},
+    attributes: categorySlug === 'bridal' ? displayFields(p.attributes) : (p.attributes || {}),
     option_names: p.option_names || [],
     badge: p.badge,
     is_active: p.is_active,

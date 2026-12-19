@@ -1,219 +1,182 @@
 'use client';
 
-import React, { useState } from 'react';
+import { useEffect, useId, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import dynamic from 'next/dynamic';
-import { MapPin, Navigation, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Loader2, MapPin, Navigation } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { Field } from '@/components/ui/Field';
+import { AddressSearch, type AreaSuggestion } from './AddressSearch';
+import type { MapFocus, Point } from './LeafletMapInner';
 
-// Dynamically import map canvas without SSR to prevent window undefined in Next.js
-const LeafletMapInner = dynamic(
-  () => import('./LeafletMapInner'),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="w-full h-full flex flex-col items-center justify-center bg-[#FAF7F0] text-[#736B5E] text-xs">
-        <Loader2 className="w-5 h-5 animate-spin text-[#B98725] mb-2" />
-        <span>Loading interactive map...</span>
-      </div>
-    ),
-  }
-);
+const LeafletMapInner = dynamic(() => import('./LeafletMapInner'), {
+  ssr: false,
+  loading: () => <div className="grid h-64 place-items-center bg-[#FAF7F0] text-xs">Loading map…</div>,
+});
 
-export interface GeoLocationResult {
-  lat: number;
-  lng: number;
-  city?: string;
-  state?: string;
-  pincode?: string;
-  line1?: string;
-  displayName?: string;
+export interface DeliveryAddress {
+  line1: string;
+  city: string;
+  state: string;
+  pincode: string;
+  latitude: number | null;
+  longitude: number | null;
 }
+
+export const emptyAddress: DeliveryAddress = {
+  line1: '', city: '', state: '', pincode: '', latitude: null, longitude: null,
+};
 
 interface AddressMapPickerProps {
-  latitude: number;
-  longitude: number;
-  onChange: (lat: number, lng: number) => void;
-  onLocationFound?: (location: GeoLocationResult) => void;
+  value: DeliveryAddress;
+  onChange: Dispatch<SetStateAction<DeliveryAddress>>;
+  children?: ReactNode;
 }
 
-export const AddressMapPicker: React.FC<AddressMapPickerProps> = ({
-  latitude,
-  longitude,
-  onChange,
-  onLocationFound,
-}) => {
-  const [locating, setLocating] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<{
-    text: string;
-    type: 'success' | 'error';
-  } | null>(null);
+function pointOf(address: DeliveryAddress): Point | null {
+  return address.latitude == null || address.longitude == null
+    ? null : { lat: address.latitude, lng: address.longitude };
+}
 
-  const handleUseCurrentLocation = () => {
-    if (!('geolocation' in navigator)) {
-      setStatusMessage({
-        text: 'Geolocation is not supported by your browser.',
-        type: 'error',
-      });
+export function AddressMapPicker({ value, onChange, children }: AddressMapPickerProps) {
+  const id = useId();
+  const [focus, setFocus] = useState<MapFocus>(() => {
+    const saved = pointOf(value);
+    return saved ? { ...saved, zoom: 17 } : { lat: 9.9312, lng: 76.2673, zoom: 13 };
+  });
+  const [locating, setLocating] = useState(false);
+  const [status, setStatus] = useState('');
+  const current = useRef<AbortController | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const suggestedLine = useRef('');
+
+  useEffect(() => () => {
+    current.current?.abort();
+    clearTimeout(timer.current);
+  }, []);
+
+  function startSelection() {
+    current.current?.abort();
+    clearTimeout(timer.current);
+    current.current = new AbortController();
+    setLocating(false);
+    return current.current.signal;
+  }
+
+  function selectArea(area: AreaSuggestion) {
+    startSelection();
+    const { lat, lng, district, state, pincode } = area;
+    setFocus({ lat, lng, zoom: 15 });
+    const lastLine = suggestedLine.current;
+    suggestedLine.current = area.area;
+    onChange((prev) => ({
+      latitude: lat, longitude: lng, city: district, state, pincode,
+      line1: !prev.line1.trim() || prev.line1 === lastLine ? area.area : prev.line1,
+    }));
+    setStatus('Approximate area selected. Adjust the pin to your doorstep and check the address below.');
+  }
+
+  function dropPin(point: Point, recenter = false) {
+    const signal = startSelection();
+    const lat = Number(point.lat.toFixed(6));
+    const lng = Number(point.lng.toFixed(6));
+    if (recenter) setFocus({ lat, lng, zoom: 18 });
+    const previousLine = suggestedLine.current;
+    onChange((prev) => ({ ...prev, latitude: lat, longitude: lng }));
+    setStatus('Pin selected. Looking up the address…');
+
+    timer.current = setTimeout(async () => {
+      try {
+        const response = await fetch('/api/geo/reverse?lat=' + lat + '&lng=' + lng, { signal });
+        if (!response.ok) throw new Error('Address lookup failed');
+        const data = await response.json();
+        if (signal.aborted) return;
+        if (!data.ok || !data.address) throw new Error('Address missing');
+        const address = data.address;
+        // A customer can keep typing while the reverse lookup is running.
+        const line = address.line1 || '';
+        suggestedLine.current = line;
+        onChange((prev) => ({
+          ...prev,
+          line1: (!prev.line1.trim() || prev.line1 === previousLine) && line ? line : prev.line1,
+          city: prev.city === value.city ? address.city || prev.city : prev.city,
+          state: prev.state === value.state ? address.state || prev.state : prev.state,
+          pincode: prev.pincode === value.pincode ? address.pincode || prev.pincode : prev.pincode,
+        }));
+        setStatus('Pin selected. Check your house number, street and PIN code below.');
+      } catch {
+        if (!signal.aborted) setStatus('Pin selected. Address lookup unavailable. Check or enter the address below.');
+      }
+    }, 450);
+  }
+
+  function locate() {
+    const signal = startSelection();
+    if (!navigator.geolocation) {
+      setStatus('Location unavailable. Search or select a pin on the map.');
       return;
     }
-
     setLocating(true);
-    setStatusMessage(null);
-
+    setStatus('');
     navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const lat = parseFloat(pos.coords.latitude.toFixed(6));
-        const lng = parseFloat(pos.coords.longitude.toFixed(6));
-
-        // 1. Update map coordinates (this triggers map.flyTo recentering)
-        onChange(lat, lng);
-
-        // 2. Reverse geocode to auto-fill City, State, and Pincode
-        try {
-          const res = await fetch(`/api/geo/reverse?lat=${lat}&lng=${lng}`);
-          if (res.ok) {
-            const data = await res.json();
-            if (data.ok && data.address) {
-              const { city, state, pincode, line1, displayName } = data.address;
-
-              // Pass auto-filled values to parent form
-              onLocationFound?.({
-                lat,
-                lng,
-                city,
-                state,
-                pincode,
-                line1,
-                displayName,
-              });
-
-              const locationLabel = [city, state, pincode].filter(Boolean).join(', ');
-              setStatusMessage({
-                text: locationLabel ? `Located: ${locationLabel}` : 'Location detected!',
-                type: 'success',
-              });
-            }
-          } else {
-            setStatusMessage({
-              text: 'Coordinates updated! Please confirm city and pincode.',
-              type: 'success',
-            });
-          }
-        } catch (err) {
-          console.warn('Reverse geocode error:', err);
-          setStatusMessage({
-            text: 'Coordinates updated!',
-            type: 'success',
-          });
-        } finally {
-          setLocating(false);
-        }
+      ({ coords }) => {
+        if (!signal.aborted) dropPin({ lat: coords.latitude, lng: coords.longitude }, true);
       },
-      (err) => {
+      (error) => {
+        if (signal.aborted) return;
         setLocating(false);
-        console.warn('Geolocation error:', err);
-        let msg = 'Could not get your location. Please check location permissions.';
-        if (err.code === 1) msg = 'Location permission was denied in your browser.';
-        setStatusMessage({ text: msg, type: 'error' });
+        setStatus((error.code === 1 ? 'Location permission denied.' : 'Location unavailable.') +
+          ' Search or select a pin on the map.');
       },
-      {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 0,
-      }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
-  };
+  }
+
+  const position = pointOf(value);
+  const update = (key: keyof Pick<DeliveryAddress, 'line1' | 'city' | 'state' | 'pincode'>, text: string) =>
+    onChange((prev) => ({ ...prev, [key]: text }));
 
   return (
     <div className="space-y-3">
-      {/* Top Bar with coordinates and Action Button */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-        <span className="text-[var(--ink-muted)] flex items-center gap-1 font-mono">
-          <MapPin size={13} className="text-[#B98725]" />
-          <span>
-            {latitude.toFixed(6)}, {longitude.toFixed(6)}
-          </span>
+      <AddressSearch onSelect={selectArea} />
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span className="flex items-center gap-1 text-[var(--ink-muted)]">
+          <MapPin size={14} className="text-[#B98725]" />
+          {position ? position.lat.toFixed(6) + ', ' + position.lng.toFixed(6) : 'Select your delivery pin *'}
         </span>
-
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={locating}
-          onClick={handleUseCurrentLocation}
-          className="text-xs flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
-        >
-          {locating ? (
-            <>
-              <Loader2 size={13} className="animate-spin text-[#B98725]" />
-              <span>Locating & Auto-Filling...</span>
-            </>
-          ) : (
-            <>
-              <Navigation size={13} className="text-[#0F3E2E]" />
-              <span>Use My Current Location</span>
-            </>
-          )}
+        <Button type="button" variant="secondary" size="sm" disabled={locating}
+          onClick={locate} className="gap-1.5 text-xs">
+          {locating ? <Loader2 size={13} className="animate-spin" /> : <Navigation size={13} />}
+          {locating ? 'Locating…' : 'Use My Current Location'}
         </Button>
       </div>
-
-      {/* Status Alert Notification */}
-      {statusMessage && (
-        <div
-          className={`px-3 py-1.5 rounded text-xs flex items-center gap-2 ${
-            statusMessage.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border border-rose-200'
-          }`}
-        >
-          {statusMessage.type === 'success' ? (
-            <CheckCircle2 size={13} className="text-emerald-600 flex-shrink-0" />
-          ) : (
-            <AlertCircle size={13} className="text-rose-600 flex-shrink-0" />
-          )}
-          <span className="font-medium">{statusMessage.text}</span>
-        </div>
-      )}
-
-      {/* Map Canvas Container */}
-      <div className="w-full h-64 bg-[#FAF7F0] border border-[var(--line)] rounded-lg overflow-hidden relative shadow-xs">
-        <LeafletMapInner
-          latitude={latitude}
-          longitude={longitude}
-          onChange={(newLat, newLng) => {
-            onChange(newLat, newLng);
-            // Also trigger reverse geocode on marker drag or click
-            fetch(`/api/geo/reverse?lat=${newLat}&lng=${newLng}`)
-              .then((res) => (res.ok ? res.json() : null))
-              .then((data) => {
-                if (data?.ok && data?.address) {
-                  const { city, state, pincode, line1, displayName } = data.address;
-                  onLocationFound?.({
-                    lat: newLat,
-                    lng: newLng,
-                    city,
-                    state,
-                    pincode,
-                    line1,
-                    displayName,
-                  });
-                  const locationLabel = [city, state, pincode].filter(Boolean).join(', ');
-                  if (locationLabel) {
-                    setStatusMessage({
-                      text: `Pin moved to: ${locationLabel}`,
-                      type: 'success',
-                    });
-                  }
-                }
-              })
-              .catch(() => {});
-          }}
-        />
-      </div>
-
-      <p className="text-[11px] text-[var(--ink-muted)] flex items-center gap-1.5 m-0">
-        <span>💡 Click anywhere on the map or drag the pin to adjust your exact doorstep delivery spot.</span>
+      <LeafletMapInner focus={focus} position={position} onChange={dropPin} />
+      <p className="text-xs text-[var(--ink-muted)]">
+        Tap the map or drag the pin. You can also move the map and place the pin at the crosshair.
       </p>
+      <p role="status" className="text-xs font-medium text-[#0F3E2E]">{status}</p>
+      <Field label="Address Line 1" htmlFor={id + '-line'} required>
+        <Input id={id + '-line'} value={value.line1} autoComplete="address-line1"
+          onChange={(event) => update('line1', event.target.value)}
+          placeholder="Flat, house number, building, street" required />
+      </Field>
+      {children}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <Field label="City / District" htmlFor={id + '-city'} required>
+          <Input id={id + '-city'} value={value.city} autoComplete="address-level2"
+            onChange={(event) => update('city', event.target.value)} required />
+        </Field>
+        <Field label="State" htmlFor={id + '-state'} required>
+          <Input id={id + '-state'} value={value.state} autoComplete="address-level1"
+            onChange={(event) => update('state', event.target.value)} required />
+        </Field>
+        <Field label="PIN code" htmlFor={id + '-pin'} required>
+          <Input id={id + '-pin'} value={value.pincode} autoComplete="postal-code"
+            inputMode="numeric" maxLength={6} pattern="[1-9][0-9]{5}"
+            onChange={(event) => update('pincode', event.target.value.replace(/\D/g, ''))}
+            placeholder="6 digits" required />
+        </Field>
+      </div>
     </div>
   );
-};
+}
