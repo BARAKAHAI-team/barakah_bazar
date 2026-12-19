@@ -4,6 +4,10 @@ import { memoryCart } from '../route';
 import { SEED_PRODUCTS } from '@/lib/catalog/seed-data';
 import { createAdminClient } from '@/lib/supabase/admin';
 
+const seedVariants = new Map(
+  SEED_PRODUCTS.flatMap((product) => product.variants.map((variant) => [variant.id, variant] as const))
+);
+
 const addItemSchema = z
   .object({
     variantId: z.string().optional(),
@@ -47,88 +51,65 @@ export async function POST(req: NextRequest) {
     const variantId = (parsed.data.variantId || parsed.data.variant_id) as string;
     const qty = parsed.data.qty ?? parsed.data.quantity ?? 1;
 
-    // Check Supabase for variant stock and insert
-    try {
-      if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
-        const supabase = createAdminClient() as any;
-
-        const { data: variant, error: varErr } = await supabase
-          .from('product_variants')
-          .select('id, stock, is_active')
-          .eq('id', variantId)
-          .single();
-
-        if (!varErr && variant) {
-          if (!variant.is_active) {
-            return NextResponse.json(
-              { ok: false, error: { code: 'NOT_FOUND', message: 'Item is currently unavailable.' } },
-              { status: 404 }
-            );
-          }
-
-          // Check existing cart item in Supabase
-          const { data: existing } = await supabase
-            .from('cart_items')
-            .select('id, qty')
-            .eq('user_id', session.userId)
-            .eq('variant_id', variantId)
-            .maybeSingle();
-
-          const existingQty = existing?.qty || 0;
-          const newQty = existingQty + qty;
-
-          if (newQty > variant.stock) {
-            return NextResponse.json(
-              {
-                ok: false,
-                error: {
-                  code: 'INSUFFICIENT_STOCK',
-                  message: `Only ${variant.stock} units available in stock.`,
-                },
-              },
-              { status: 400 }
-            );
-          }
-
-          if (existing) {
-            await supabase
-              .from('cart_items')
-              .update({ qty: newQty })
-              .eq('id', existing.id);
-          } else {
-            await supabase
-              .from('cart_items')
-              .insert({ user_id: session.userId, variant_id: variantId, qty: newQty });
-          }
-
-          const { data: allItems } = await supabase
-            .from('cart_items')
-            .select('qty')
-            .eq('user_id', session.userId);
-
-          const total = (allItems || []).reduce((acc: number, it: any) => acc + it.qty, 0);
-
-          return NextResponse.json({
-            ok: true,
-            message: 'Added to cart.',
-            totalItems: total,
-          });
+    // Seed IDs are local. For live items, overlap the two reads and reuse
+    // the cart snapshot for the badge instead of querying again after writing.
+    const targetVariant = seedVariants.get(variantId);
+    if (process.env.SUPABASE_SERVICE_ROLE_KEY && !targetVariant) {
+      const supabase = createAdminClient();
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const [product, cart] = await Promise.all([
+          supabase.from('product_variants').select('id, stock, is_active')
+            .eq('id', variantId).maybeSingle(),
+          supabase.from('cart_items').select('id, variant_id, qty')
+            .eq('user_id', session.userId),
+        ]);
+        if (product.error || cart.error) throw new Error('Could not load cart or stock.');
+        const variant = product.data;
+        if (!variant?.is_active) {
+          return NextResponse.json(
+            { ok: false, error: { code: 'NOT_FOUND', message: 'Item is currently unavailable.' } },
+            { status: 404 }
+          );
         }
+
+        const existing = cart.data.find((item) => item.variant_id === variant.id);
+        const newQty = (existing?.qty ?? 0) + qty;
+        if (newQty > variant.stock) {
+          return NextResponse.json(
+            {
+              ok: false,
+              error: {
+                code: 'INSUFFICIENT_STOCK',
+                message: `Only ${variant.stock} units available in stock.`,
+              },
+            },
+            { status: 400 }
+          );
+        }
+
+        // Retry a concurrent insert or quantity change once, rechecking stock.
+        const write = existing
+          ? await supabase.from('cart_items').update({ qty: newQty })
+              .eq('id', existing.id).eq('user_id', session.userId).eq('qty', existing.qty).select('id')
+          : await supabase.from('cart_items')
+              .insert({ user_id: session.userId, variant_id: variant.id, qty }).select('id');
+        if (!existing && write.error?.code === '23505') continue;
+        if (write.error) throw new Error('Unable to save this cart item.');
+        if (!write.data.length) continue;
+
+        return NextResponse.json({
+          ok: true,
+          message: 'Added to cart.',
+          totalItems: cart.data.reduce((total, item) => total + item.qty, qty),
+        });
       }
-    } catch (err) {
-      console.warn('Supabase cart add error, using memory fallback:', err);
+      return NextResponse.json(
+        { ok: false, error: { code: 'CART_CHANGED', message: 'Your cart changed. Please try again.' } },
+        { status: 409 }
+      );
     }
 
-    // Memory fallback
-    let targetVariant = null;
-    for (const prod of SEED_PRODUCTS) {
-      const v = prod.variants.find((variant) => variant.id === variantId);
-      if (v) {
-        targetVariant = v;
-        break;
-      }
-    }
-
+    // Local catalog
     if (!targetVariant || !targetVariant.is_active) {
       return NextResponse.json(
         { ok: false, error: { code: 'NOT_FOUND', message: 'Item is currently unavailable.' } },
@@ -174,9 +155,9 @@ export async function POST(req: NextRequest) {
       message: 'Added to cart.',
       totalItems: currentItems.reduce((acc, it) => acc + it.qty, 0),
     });
-  } catch (err: any) {
+  } catch (err) {
     return NextResponse.json(
-      { ok: false, error: { code: 'SERVER_ERROR', message: err.message } },
+      { ok: false, error: { code: 'SERVER_ERROR', message: err instanceof Error ? err.message : 'Unable to add item.' } },
       { status: 500 }
     );
   }

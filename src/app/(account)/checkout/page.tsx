@@ -10,7 +10,7 @@ import { Field } from '@/components/ui/Field';
 import { Price } from '@/components/ui/Price';
 import { formatINR } from '@/lib/pricing/money';
 import { useToast } from '@/components/ui/Toast';
-import { AddressMapPicker } from '@/components/shop/AddressMapPicker';
+import { AddressMapPicker, emptyAddress } from '@/components/shop/AddressMapPicker';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 
 const steps = [
@@ -31,16 +31,11 @@ export default function CheckoutPage() {
   const [selectedAddressId, setSelectedAddressId] = useState<string>('');
   const [showNewAddressForm, setShowNewAddressForm] = useState(false);
 
-  // New Address Form State (Default to Kochi, Kerala)
+  // New Address Form State
   const [addrName, setAddrName] = useState('');
   const [addrPhone, setAddrPhone] = useState('');
-  const [addrLine1, setAddrLine1] = useState('');
+  const [address, setAddress] = useState(emptyAddress);
   const [addrLine2, setAddrLine2] = useState('');
-  const [addrCity, setAddrCity] = useState('Kochi');
-  const [addrState, setAddrState] = useState('Kerala');
-  const [addrPincode, setAddrPincode] = useState('682001');
-  const [addrLat, setAddrLat] = useState(9.9312);
-  const [addrLng, setAddrLng] = useState(76.2673);
 
   // Contact Email
   const [email, setEmail] = useState('');
@@ -70,13 +65,14 @@ export default function CheckoutPage() {
   const [checkingServiceability, setCheckingServiceability] = useState(false);
 
   const activePincode = showNewAddressForm
-    ? addrPincode
+    ? address.pincode
     : addresses.find((a) => a.id === selectedAddressId)?.pincode || '';
 
   useEffect(() => {
     const cleanPin = String(activePincode || '').trim();
     if (!/^[1-9][0-9]{5}$/.test(cleanPin)) {
       setServiceability(null);
+      setCheckingServiceability(false);
       return;
     }
 
@@ -152,6 +148,10 @@ export default function CheckoutPage() {
 
   const handleSaveAddress = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (address.latitude == null || address.longitude == null) {
+      toast('Choose your delivery location using search, GPS or the map.', 'error');
+      return;
+    }
     try {
       const res = await fetch('/api/addresses', {
         method: 'POST',
@@ -159,13 +159,8 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           name: addrName,
           phone: addrPhone,
-          line1: addrLine1,
+          ...address,
           line2: addrLine2 || null,
-          city: addrCity,
-          state: addrState,
-          pincode: addrPincode,
-          latitude: addrLat,
-          longitude: addrLng,
         }),
       });
 
@@ -177,6 +172,8 @@ export default function CheckoutPage() {
         setSelectedAddressId(data.address.id);
         setCreatedOrder(null);
         setShowNewAddressForm(false);
+        setAddress(emptyAddress);
+        setAddrLine2('');
         toast('Address saved with location pin.');
       }
     } catch {
@@ -577,61 +574,17 @@ export default function CheckoutPage() {
                 </Field>
               </div>
 
-              <Field label="Address Line 1" required>
-                <Input
-                  value={addrLine1}
-                  onChange={(e) => setAddrLine1(e.target.value)}
-                  placeholder="Flat, House no., Building, Street"
-                  required
-                />
-              </Field>
-
-              <Field label="Address Line 2 (Optional)">
-                <Input
-                  value={addrLine2}
-                  onChange={(e) => setAddrLine2(e.target.value)}
-                  placeholder="Apartment, Suite, Unit"
-                />
-              </Field>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <Field label="City" required>
-                  <Input value={addrCity} onChange={(e) => setAddrCity(e.target.value)} required />
-                </Field>
-                <Field label="State" required>
-                  <Input value={addrState} onChange={(e) => setAddrState(e.target.value)} required />
-                </Field>
-                <Field label="Pincode (6 Digits)" required>
+              <AddressMapPicker value={address} onChange={setAddress}>
+                <Field label="Address Line 2 (Optional)" htmlFor="address-line2">
                   <Input
-                    value={addrPincode}
-                    maxLength={6}
-                    onChange={(e) => setAddrPincode(e.target.value.replace(/\D/g, ''))}
-                    placeholder="682001"
-                    required
+                    id="address-line2"
+                    autoComplete="address-line2"
+                    value={addrLine2}
+                    onChange={(e) => setAddrLine2(e.target.value)}
+                    placeholder="Apartment, Suite, Unit"
                   />
                 </Field>
-              </div>
-
-              {/* Interactive Map Pin Coordinate Picker */}
-              <div className="pt-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)] block mb-2">
-                  Doorstep Map Pin Coordinates (Required)
-                </span>
-                <AddressMapPicker
-                  latitude={addrLat}
-                  longitude={addrLng}
-                  onChange={(lat, lng) => {
-                    setAddrLat(lat);
-                    setAddrLng(lng);
-                  }}
-                  onLocationFound={(loc) => {
-                    if (loc.city) setAddrCity(loc.city);
-                    if (loc.state) setAddrState(loc.state);
-                    if (loc.pincode) setAddrPincode(loc.pincode);
-                    if (loc.line1 && !addrLine1.trim()) setAddrLine1(loc.line1);
-                  }}
-                />
-              </div>
+              </AddressMapPicker>
 
               <div className="flex gap-3 pt-2">
                 <Button type="submit" variant="primary" size="md">

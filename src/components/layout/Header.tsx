@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname, useRouter } from 'next/navigation';
 import clsx from 'clsx';
 import { Search, Heart, ShoppingBag, User, Menu, ChevronRight, ChevronDown, X, TrendingUp, MessageCircle } from 'lucide-react';
@@ -242,6 +243,7 @@ export const Header: React.FC = () => {
     const handleScroll = () => {
       setScrolled(window.scrollY > 15);
     };
+    handleScroll();
     window.addEventListener('scroll', handleScroll, { passive: true });
 
     // 1. Categories: Stale-While-Revalidate
@@ -298,9 +300,11 @@ export const Header: React.FC = () => {
           if (typeof document !== 'undefined' && !document.cookie.includes('bz_auth=1')) {
             document.cookie = 'bz_auth=1; path=/; max-age=2592000; SameSite=Lax';
           }
+          const initialCount = clientStore.cartCount;
           fetch('/api/cart')
             .then((r) => (r.ok ? r.json() : null))
             .then((cData) => {
+              if (!cData || clientStore.cartCount !== initialCount) return;
               const totalQty =
                 typeof cData?.totalItems === 'number'
                   ? cData.totalItems
@@ -417,8 +421,10 @@ export const Header: React.FC = () => {
       navCategories.some((c) => pathname === `/${c.slug}` || pathname.startsWith(`/${c.slug}/`)) ||
       pathname.split('/').filter(Boolean).length >= 1);
 
+  const useCompactMenu = isCategoryPage && (isCoconutOilPage || overflowCategories.length > 0);
+
   return (
-    <header className="sticky top-0 z-40 transition-all duration-300">
+    <header className="sticky top-0 z-40">
       {/* Live Admin Announcement Banner — centered alignment matching Admin Ribbon Preview 1:1 */}
       {activeNotice && !noticeDismissed && (
         <div
@@ -470,10 +476,10 @@ export const Header: React.FC = () => {
       {/* Main Nav: Luxury Frosted Floating Header with Left-Aligned Logo */}
       <div
         className={clsx(
-          'w-full sticky top-0 z-50 px-4 sm:px-[4.5%] flex items-center justify-between gap-4 sm:gap-8 transition-all duration-300',
+          'w-full relative z-50 h-[96px] sm:h-[106px] lg:h-[112px] px-4 sm:px-[4.5%] lg:px-5 min-[1360px]:px-[4.5%] flex items-center justify-between gap-2 sm:gap-4 2xl:gap-8 border-b transition-[background-color,border-color,box-shadow] duration-300',
           scrolled
-            ? 'h-[76px] sm:h-[80px] bg-white/95 backdrop-blur-md shadow-[0_4px_25px_rgba(75,56,20,0.06)] border-b border-[#EADFC8]/80'
-            : 'h-[96px] sm:h-[106px] lg:h-[112px] bg-white border-b border-[#EADFC8]/40'
+            ? 'bg-white/95 backdrop-blur-md shadow-[0_4px_25px_rgba(75,56,20,0.06)] border-[#EADFC8]/80'
+            : 'bg-white border-[#EADFC8]/40'
         )}
       >
         {/* Left: Mobile Menu Trigger + Brand Logo */}
@@ -482,28 +488,33 @@ export const Header: React.FC = () => {
             type="button"
             onClick={() => setMobileMenuOpen(true)}
             aria-label="Open menu"
-            className="lg:hidden p-2 -ml-1 text-[#241F17] hover:bg-stone-50 rounded-full border border-[#EADFC8] cursor-pointer transition-colors shadow-2xs"
+            className={clsx(
+              useCompactMenu ? 'xl:hidden' : 'lg:hidden',
+              'p-2 -ml-1 text-[#241F17] hover:bg-stone-50 rounded-full border border-[#EADFC8] cursor-pointer transition-colors shadow-2xs'
+            )}
           >
             <Menu size={18} strokeWidth={1.75} />
           </button>
 
           {/* Luxury Left-Aligned Brand Logo - Big & Standalone */}
           <Link href="/" className="flex items-center no-underline group select-none py-1">
-            <img
+            <Image
               src="/new-logo.png"
               alt="Barakah Bazaar"
-              className={clsx(
-                'w-auto object-contain transition-all duration-300 group-hover:scale-[1.03] shrink-0',
-                scrolled
-                  ? 'h-[64px] sm:h-[70px] lg:h-[74px]'
-                  : 'h-[86px] sm:h-[96px] lg:h-[102px]'
-              )}
+              width={1254}
+              height={1227}
+              sizes="(min-width: 1024px) 105px, (min-width: 640px) 99px, 88px"
+              loading="eager"
+              className="h-[86px] sm:h-[96px] lg:h-[102px] w-auto object-contain shrink-0"
             />
           </Link>
         </div>
 
         {/* Center: Dynamic Navigation (Landing & Info vs Category / Collection Mode) */}
-        <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-6 xl:gap-8" suppressHydrationWarning>
+        <nav aria-label="Main navigation" className={clsx(
+          'hidden items-center gap-3 xl:gap-5 2xl:gap-8',
+          useCompactMenu ? 'xl:flex' : 'lg:flex'
+        )} suppressHydrationWarning>
           {isCategoryPage ? (
             /* --- CATEGORY MODE: Direct Collection Switcher (Max 3 direct + "More" dropdown if 4+) --- */
             <>
@@ -768,10 +779,10 @@ export const Header: React.FC = () => {
             <form onSubmit={handleSearchSubmit} className="relative">
               <div
                 className={clsx(
-                  'relative flex items-center h-[38px] rounded-full border transition-all duration-300',
+                  'relative flex items-center w-44 lg:w-36 xl:w-56 h-[38px] rounded-full border transition-[background-color,border-color,box-shadow] duration-300',
                   searchFocused
-                    ? 'w-60 lg:w-76 bg-white border-[#b98725] shadow-[0_4px_20px_rgba(185,135,37,0.14)] ring-1 ring-[#b98725]/30'
-                    : 'w-44 lg:w-56 bg-[#FAF7F2]/90 border-[#EADFC8] hover:border-[#b98725]/60 hover:bg-white shadow-2xs'
+                    ? 'bg-white border-[#b98725] shadow-[0_4px_20px_rgba(185,135,37,0.14)] ring-1 ring-[#b98725]/30'
+                    : 'bg-[#FAF7F2]/90 border-[#EADFC8] hover:border-[#b98725]/60 hover:bg-white shadow-2xs'
                 )}
               >
                 {/* Left Icon: Magnifying Glass Submit Button */}
@@ -945,7 +956,7 @@ export const Header: React.FC = () => {
           <Link
             href={mounted && isLoggedIn ? '/account' : '/login'}
             aria-label={mounted && isLoggedIn ? 'Account' : 'Sign in'}
-            className="w-[36px] sm:w-[38px] h-[36px] sm:h-[38px] rounded-full border border-[#EADFC8] bg-white flex items-center justify-center text-[#79591F] hover:border-[#b98725] hover:bg-[#FAF6EE] hover:scale-105 active:scale-95 transition-all no-underline shadow-2xs relative"
+            className="w-[36px] sm:w-[38px] h-[36px] sm:h-[38px] rounded-full border border-[#EADFC8] bg-white flex items-center justify-center text-[#79591F] hover:border-[#b98725] hover:bg-[#FAF6EE] hover:scale-105 active:scale-95 transition no-underline shadow-2xs relative"
             title={mounted && isLoggedIn ? 'Your Account' : 'Sign In'}
           >
             <User size={15} strokeWidth={1.75} />
@@ -958,7 +969,7 @@ export const Header: React.FC = () => {
           <Link
             href="/wishlist"
             aria-label={`Wishlist (${wishlistCount} items)`}
-            className="hidden sm:flex w-[38px] h-[38px] rounded-full border border-[#EADFC8] bg-white items-center justify-center text-[#79591F] hover:border-[#b98725] hover:bg-[#FAF6EE] hover:scale-105 active:scale-95 transition-all relative no-underline shadow-2xs"
+            className="hidden sm:flex w-[38px] h-[38px] rounded-full border border-[#EADFC8] bg-white items-center justify-center text-[#79591F] hover:border-[#b98725] hover:bg-[#FAF6EE] hover:scale-105 active:scale-95 transition relative no-underline shadow-2xs"
           >
             <Heart size={15} strokeWidth={1.75} />
             {mounted && wishlistCount > 0 && (
@@ -972,7 +983,7 @@ export const Header: React.FC = () => {
           <Link
             href="/cart"
             aria-label={`Cart (${cartCount} items)`}
-            className="w-[36px] sm:w-[38px] h-[36px] sm:h-[38px] rounded-full border border-[#EADFC8] bg-white flex items-center justify-center text-[#79591F] hover:border-[#b98725] hover:bg-[#FAF6EE] hover:scale-105 active:scale-95 transition-all relative no-underline shadow-2xs"
+            className="w-[36px] sm:w-[38px] h-[36px] sm:h-[38px] rounded-full border border-[#EADFC8] bg-white flex items-center justify-center text-[#79591F] hover:border-[#b98725] hover:bg-[#FAF6EE] hover:scale-105 active:scale-95 transition relative no-underline shadow-2xs"
           >
             <ShoppingBag size={15} strokeWidth={1.75} />
             {mounted && cartCount > 0 && (

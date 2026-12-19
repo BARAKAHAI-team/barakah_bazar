@@ -1,5 +1,6 @@
 'use client';
 
+import { cleanWhatsAppText } from '@/lib/notify/whatsapp-text';
 import React from 'react';
 import { MessageCircle } from 'lucide-react';
 
@@ -25,7 +26,7 @@ export const FloatingWhatsApp: React.FC<FloatingWhatsAppProps> = ({
     return 'Hello Barakah Bazaar, I would like assistance with an order.';
   };
 
-  const message = encodeURIComponent(getWhatsAppMessage());
+  const message = encodeURIComponent(cleanWhatsAppText(getWhatsAppMessage()));
   const phoneNumber = '918951789665'; // Authentic merchant WhatsApp from mock sites
   const href = `https://wa.me/${phoneNumber}?text=${message}`;
 

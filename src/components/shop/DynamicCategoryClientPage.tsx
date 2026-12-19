@@ -1,5 +1,6 @@
 'use client';
 
+import { cleanWhatsAppText } from '@/lib/notify/whatsapp-text';
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -463,7 +464,7 @@ export const DynamicCategoryClientPage: React.FC<DynamicCategoryClientPageProps>
             Our concierge team is available to assist you with bespoke requests, bulk orders, or product details.
           </p>
           <a
-            href={`https://wa.me/918951789665?text=${encodeURIComponent(`Hello BarakahBazar, I would like to inquire about ${category.name}.`)}`}
+            href={`https://wa.me/918951789665?text=${encodeURIComponent(`Hello BarakahBazar, I would like to inquire about ${cleanWhatsAppText(category.name)}.`)}`}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 px-5 py-2.5 bg-[#1A1A17] hover:bg-[#B8892D] text-white rounded-lg text-xs font-bold uppercase tracking-wider transition-colors no-underline"

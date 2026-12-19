@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/Input';
 import { Field } from '@/components/ui/Field';
 import { useToast } from '@/components/ui/Toast';
 import { clientStore } from '@/lib/store';
-import { AddressMapPicker } from '@/components/shop/AddressMapPicker';
+import { AddressMapPicker, emptyAddress } from '@/components/shop/AddressMapPicker';
 import { Package, Heart, LogOut } from 'lucide-react';
 
 export default function AccountPage() {
@@ -26,12 +26,7 @@ export default function AccountPage() {
   const [showAddressModal, setShowAddressModal] = useState(false);
   const [addrName, setAddrName] = useState('');
   const [addrPhone, setAddrPhone] = useState('');
-  const [addrLine1, setAddrLine1] = useState('');
-  const [addrCity, setAddrCity] = useState('Kochi');
-  const [addrState, setAddrState] = useState('Kerala');
-  const [addrPincode, setAddrPincode] = useState('682001');
-  const [addrLat, setAddrLat] = useState(9.9312);
-  const [addrLng, setAddrLng] = useState(76.2673);
+  const [address, setAddress] = useState(emptyAddress);
 
   const fetchProfile = async () => {
     try {
@@ -85,6 +80,10 @@ export default function AccountPage() {
 
   const handleAddAddress = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (address.latitude == null || address.longitude == null) {
+      toast('Choose your delivery location using search, GPS or the map.', 'error');
+      return;
+    }
     try {
       const res = await fetch('/api/addresses', {
         method: 'POST',
@@ -92,18 +91,14 @@ export default function AccountPage() {
         body: JSON.stringify({
           name: addrName,
           phone: addrPhone,
-          line1: addrLine1,
-          city: addrCity,
-          state: addrState,
-          pincode: addrPincode,
-          latitude: addrLat,
-          longitude: addrLng,
+          ...address,
         }),
       });
 
       if (res.ok) {
         toast('Address saved successfully!');
         setShowAddressModal(false);
+        setAddress(emptyAddress);
         fetchProfile();
       } else {
         toast('Failed to save address', 'error');
@@ -246,39 +241,7 @@ export default function AccountPage() {
                 <Input value={addrPhone} onChange={(e) => setAddrPhone(e.target.value)} required />
               </Field>
             </div>
-            <Field label="Address Line" required>
-              <Input value={addrLine1} onChange={(e) => setAddrLine1(e.target.value)} required />
-            </Field>
-            <div className="grid grid-cols-3 gap-2">
-              <Field label="City" required>
-                <Input value={addrCity} onChange={(e) => setAddrCity(e.target.value)} required />
-              </Field>
-              <Field label="State" required>
-                <Input value={addrState} onChange={(e) => setAddrState(e.target.value)} required />
-              </Field>
-              <Field label="Pincode" required>
-                <Input
-                  value={addrPincode}
-                  maxLength={6}
-                  onChange={(e) => setAddrPincode(e.target.value.replace(/\D/g, ''))}
-                  required
-                />
-              </Field>
-            </div>
-            <AddressMapPicker
-              latitude={addrLat}
-              longitude={addrLng}
-              onChange={(lat, lng) => {
-                setAddrLat(lat);
-                setAddrLng(lng);
-              }}
-              onLocationFound={(loc) => {
-                if (loc.city) setAddrCity(loc.city);
-                if (loc.state) setAddrState(loc.state);
-                if (loc.pincode) setAddrPincode(loc.pincode);
-                if (loc.line1 && !addrLine1.trim()) setAddrLine1(loc.line1);
-              }}
-            />
+            <AddressMapPicker value={address} onChange={setAddress} />
             <Button type="submit" variant="primary" size="sm">
               Save Address
             </Button>

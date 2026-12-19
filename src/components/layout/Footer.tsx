@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { ShieldCheck, ArrowUpRight, Mail } from 'lucide-react';
 import { DEFAULT_NAV_CATEGORIES, NavCategory, cleanCategoryName } from '@/components/layout/Header';
@@ -60,8 +61,11 @@ export const Footer: React.FC = () => {
         {/* Brand Column (Span 4) */}
         <div className="md:col-span-4 space-y-2.5">
           <Link href="/" className="inline-block no-underline group select-none">
-            <img
+            <Image
               src="/new-logo.png"
+              width={1254}
+              height={1227}
+              sizes="(min-width: 640px) 66px, 58px"
               alt="Barakah Bazaar"
               className="h-14 sm:h-16 w-auto object-contain transition-transform duration-300 group-hover:scale-105 drop-shadow-xs"
             />

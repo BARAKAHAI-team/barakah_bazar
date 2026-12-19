@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Image from 'next/image';
-import { X, Check, ShoppingBag, AlertCircle } from 'lucide-react';
+import { X, ShoppingBag, AlertCircle } from 'lucide-react';
 import clsx from 'clsx';
 import { clientStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
@@ -96,7 +96,6 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [isAdding, setIsAdding] = useState(false);
-  const [isAdded, setIsAdded] = useState(false);
 
   // Extract unique options
   const uniqueSizes = useMemo(() => {
@@ -117,7 +116,6 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   // Initialize selections when modal opens
   useEffect(() => {
     if (isOpen && product) {
-      setIsAdded(false);
       setIsAdding(false);
       setActiveImageIdx(0);
 
@@ -210,14 +208,10 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
         clientStore.setCartCount(total);
         clientStore.setAuth(true);
 
-        setIsAdded(true);
         toast(`Added ${product.name} to bag!`, 'success');
         if (onAddedSuccess) onAddedSuccess();
 
-        // Close modal after brief success confirmation
-        setTimeout(() => {
-          onClose();
-        }, 800);
+        onClose();
       } else if (res.status === 401) {
         sessionStorage.setItem(
           'bz_pending_action',
@@ -499,8 +493,6 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               'w-full py-3.5 px-4 rounded-xl text-xs font-bold tracking-[1.4px] uppercase transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer shadow-xs select-none',
               isCurrentSoldOut
                 ? 'bg-stone-100 border border-stone-200 text-stone-400 cursor-not-allowed'
-                : isAdded
-                ? 'bg-emerald-600 text-white'
                 : 'bg-[#B8892D] hover:bg-[#9E7321] text-white hover:shadow-md active:scale-[0.99]'
             )}
           >
@@ -508,11 +500,6 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
               <>
                 <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
                 <span>Adding to Bag...</span>
-              </>
-            ) : isAdded ? (
-              <>
-                <Check size={16} strokeWidth={2.5} />
-                <span>Added to Bag ✓</span>
               </>
             ) : isCurrentSoldOut ? (
               <span>Out of Stock</span>
