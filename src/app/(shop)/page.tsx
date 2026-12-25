@@ -14,8 +14,7 @@ import { FeaturedProductsSection } from '@/components/shop/FeaturedProductsSecti
 import { WhyBarakahSection } from '@/components/shop/WhyBarakahSection';
 import { CategoryCardImage } from '@/components/shop/CategoryCardImage';
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: 'BarakahBazaar — A More Blessed Tomorrow',

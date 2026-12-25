@@ -4,8 +4,7 @@ import { getCategoryBySlug, getProductBySlug, getProductReviews } from '@/lib/ca
 import { ProductDetailClient } from '@/components/shop/ProductDetailClient';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+export const revalidate = 60;
 
 interface PageProps {
   params: Promise<{ category: string; slug: string }>;

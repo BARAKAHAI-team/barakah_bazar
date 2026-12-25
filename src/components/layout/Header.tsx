@@ -237,6 +237,15 @@ export const Header: React.FC = () => {
     }
   }, [pathname]);
 
+  // Warm-prefetch homepage route whenever user is on another page so clicking the logo is instant
+  useEffect(() => {
+    if (pathname && pathname !== '/') {
+      try {
+        router.prefetch('/');
+      } catch {}
+    }
+  }, [pathname, router]);
+
   useEffect(() => {
     setMounted(true);
 
@@ -497,7 +506,7 @@ export const Header: React.FC = () => {
           </button>
 
           {/* Luxury Left-Aligned Brand Logo - Big & Standalone */}
-          <Link href="/" className="flex items-center no-underline group select-none py-1">
+          <Link href="/" prefetch={true} className="flex items-center no-underline group select-none py-1">
             <Image
               src="/new-logo.png"
               alt="Barakah Bazaar"
@@ -520,6 +529,7 @@ export const Header: React.FC = () => {
             <>
               <Link
                 href="/"
+                prefetch={true}
                 className="font-sans text-[11px] font-bold tracking-[1.6px] uppercase transition-colors no-underline relative py-1 group/nav text-[#241F17] hover:text-[#b98725]"
               >
                 Home

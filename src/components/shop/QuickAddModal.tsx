@@ -4,8 +4,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Image from 'next/image';
 import { X, ShoppingBag, AlertCircle } from 'lucide-react';
 import clsx from 'clsx';
-import { clientStore } from '@/lib/store';
 import { useToast } from '@/components/ui/Toast';
+import { addToCartOptimistic } from '@/lib/cart/add-to-cart-optimistic';
 import type { CatalogImage, CatalogProduct } from '@/lib/catalog/types';
 import { getGalleryImagesForSelection } from '@/lib/catalog/variant-builder';
 
@@ -189,50 +189,18 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
   const handleAddToCart = async () => {
     if (!selectedVariant || isCurrentSoldOut || isAdding) return;
 
-    setIsAdding(true);
-    try {
-      const res = await fetch('/api/cart/items', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          variantId: selectedVariant.id,
-          variant_id: selectedVariant.id,
-          qty: 1,
-          quantity: 1,
-        }),
-      });
+    onClose();
+    if (onAddedSuccess) onAddedSuccess();
 
-      if (res.ok) {
-        const data = await res.json().catch(() => null);
-        const total = typeof data?.totalItems === 'number' ? data.totalItems : clientStore.cartCount + 1;
-        clientStore.setCartCount(total);
-        clientStore.setAuth(true);
-
-        toast(`Added ${product.name} to bag!`, 'success');
-        if (onAddedSuccess) onAddedSuccess();
-
-        onClose();
-      } else if (res.status === 401) {
-        sessionStorage.setItem(
-          'bz_pending_action',
-          JSON.stringify({
-            type: 'cart',
-            productId: product.id,
-            variantId: selectedVariant.id,
-            qty: 1,
-          })
-        );
-        toast('Please log in to add items to your cart.', 'info');
-        window.location.href = `/login?next=/${product.categorySlug}/${product.slug}`;
-      } else {
-        const errData = await res.json().catch(() => null);
-        toast(errData?.error?.message || 'Could not add to cart', 'error');
-      }
-    } catch {
-      toast('Network error while adding to bag', 'error');
-    } finally {
-      setIsAdding(false);
-    }
+    void addToCartOptimistic({
+      productId: product.id,
+      productName: product.name,
+      variantId: selectedVariant.id,
+      qty: 1,
+      redirectPath: `/${product.categorySlug}/${product.slug}`,
+      toast,
+      successMessage: `Added ${product.name} to bag!`,
+    });
   };
 
   return (

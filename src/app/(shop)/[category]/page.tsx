@@ -6,8 +6,7 @@ import { NaturalsClientPage } from '@/components/shop/NaturalsClientPage';
 import { CoconutOilClientPage } from '@/components/shop/CoconutOilClientPage';
 import { DynamicCategoryClientPage } from '@/components/shop/DynamicCategoryClientPage';
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+export const revalidate = 60;
 
 interface PageProps {
   params: Promise<{ category: string }>;

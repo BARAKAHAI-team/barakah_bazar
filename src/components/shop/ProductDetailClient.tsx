@@ -17,6 +17,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { useToast } from '@/components/ui/Toast';
 import { clientStore } from '@/lib/store';
 import { isUserLoggedIn, redirectToLogin, clearClientAuthHint } from '@/lib/auth/require-login';
+import { addToCartOptimistic } from '@/lib/cart/add-to-cart-optimistic';
 import { SITE_CONFIG } from '@/lib/config/site';
 import { getGalleryImagesForSelection } from '@/lib/catalog/variant-builder';
 
@@ -149,60 +150,20 @@ export const ProductDetailClient: React.FC<ProductDetailClientProps> = ({
   };
 
   const handleAddToCart = async () => {
-    if (isSoldOut) return;
-
-    if (!isUserLoggedIn()) {
-      redirectToLogin(
-        {
-          type: 'cart',
-          variantId: selectedVariant.id,
-          qty: quantity,
-        },
-        `/${product.category_slug}/${product.slug}`,
-        toast,
-        'Please log in to add items to your cart.'
-      );
-      return;
-    }
+    if (isSoldOut || addingToCart) return;
 
     setAddingToCart(true);
     try {
-      const res = await fetch('/api/cart/items', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          variantId: selectedVariant.id,
-          qty: quantity,
-        }),
+      await addToCartOptimistic({
+        productId: product.id,
+        productName: product.name,
+        variantId: selectedVariant.id,
+        qty: quantity,
+        redirectPath: `/${product.category_slug}/${product.slug}`,
+        toast,
+        successMessage: `Added ${quantity} item(s) to your cart.`,
+        onOptimisticApplied: () => setAddingToCart(false),
       });
-
-      if (!res.ok) {
-        if (res.status === 401) {
-          clearClientAuthHint();
-          clientStore.setAuth(false);
-          redirectToLogin(
-            {
-              type: 'cart',
-              variantId: selectedVariant.id,
-              qty: quantity,
-            },
-            `/${product.category_slug}/${product.slug}`,
-            toast,
-            'Please log in to add items to your cart.'
-          );
-          return;
-        }
-        const err = await res.json().catch(() => null);
-        toast(err?.error?.message || 'Failed to add item to cart', 'error');
-      } else {
-        const data = await res.json().catch(() => null);
-        const total = typeof data?.totalItems === 'number' ? data.totalItems : clientStore.cartCount + quantity;
-        clientStore.setCartCount(total);
-        clientStore.setAuth(true);
-        toast(`Added ${quantity} item(s) to your cart.`, 'success');
-      }
-    } catch {
-      toast('Error communicating with server', 'error');
     } finally {
       setAddingToCart(false);
     }

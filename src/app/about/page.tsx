@@ -5,8 +5,7 @@ import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { getAllCategories } from '@/lib/catalog/data';
 import { cleanCategoryName } from '@/lib/catalog/utils';
 
-export const dynamic = 'force-dynamic';
-export const revalidate = 0;
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: 'About Barakah Bazaar',

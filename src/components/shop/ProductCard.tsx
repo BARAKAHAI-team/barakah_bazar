@@ -10,6 +10,7 @@ import { Price } from '@/components/ui/Price';
 import { useToast } from '@/components/ui/Toast';
 import { clientStore } from '@/lib/store';
 import { isUserLoggedIn, redirectToLogin } from '@/lib/auth/require-login';
+import { addToCartOptimistic } from '@/lib/cart/add-to-cart-optimistic';
 import { QuickAddModal, QuickAddProductData, buildQuickAddProductData } from '@/components/shop/QuickAddModal';
 
 export interface ProductCardProps {
@@ -149,46 +150,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) 
       return;
     }
 
-    setAddingQuick(true);
-    try {
-      const res = await fetch('/api/cart/items', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          variantId: targetVariant.id,
-          variant_id: targetVariant.id,
-          qty: 1,
-          quantity: 1,
-        }),
-      });
-
-      if (res.ok) {
-        const data = await res.json().catch(() => null);
-        const total = typeof data?.totalItems === 'number' ? data.totalItems : clientStore.cartCount + 1;
-        clientStore.setCartCount(total);
-        clientStore.setAuth(true);
-        toast(`Added to bag!`, 'success');
-      } else if (res.status === 401) {
-        sessionStorage.setItem(
-          'bz_pending_action',
-          JSON.stringify({
-            type: 'cart',
-            productId: product.id,
-            variantId: targetVariant.id,
-            qty: 1,
-          })
-        );
-        toast('Please log in to add items to your cart.', 'info');
-        window.location.href = `/login?next=/${product.category_slug}/${product.slug}`;
-      } else {
-        const errData = await res.json().catch(() => null);
-        toast(errData?.error?.message || 'Could not add to cart', 'error');
-      }
-    } catch {
-      toast('Network error while adding to cart', 'error');
-    } finally {
-      setAddingQuick(false);
-    }
+    void addToCartOptimistic({
+      productId: product.id,
+      productName: product.name,
+      variantId: targetVariant.id,
+      qty: 1,
+      redirectPath: `/${product.category_slug}/${product.slug}`,
+      toast,
+      successMessage: 'Added to bag!',
+    });
   };
 
   const subCategoryOrBrand =

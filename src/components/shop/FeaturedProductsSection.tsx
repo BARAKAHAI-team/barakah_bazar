@@ -6,6 +6,7 @@ import clsx from 'clsx';
 import { ShoppingBag, Heart, Star, Check, ArrowRight } from 'lucide-react';
 import { clientStore } from '@/lib/store';
 import { isUserLoggedIn, redirectToLogin } from '@/lib/auth/require-login';
+import { addToCartOptimistic } from '@/lib/cart/add-to-cart-optimistic';
 import { useToast } from '@/components/ui/Toast';
 import { QuickAddModal, QuickAddProductData, QuickAddVariant } from '@/components/shop/QuickAddModal';
 import { CatalogCategory, CatalogImage, CatalogProduct } from '@/lib/catalog/types';
@@ -621,64 +622,23 @@ export const FeaturedProductsSection: React.FC<FeaturedProductsSectionProps> = (
   };
 
   const handleAddToCart = async (product: FeaturedProductItem) => {
-    if (!isUserLoggedIn()) {
-      redirectToLogin(
-        {
-          type: 'cart',
-          variantId: product.variantId,
-          qty: 1,
-        },
-        `/${product.categorySlug}/${product.slug}`,
-        toast,
-        'Please log in to add items to your cart.'
-      );
-      return;
-    }
-
-    setAddingId(product.id);
-    try {
-      const res = await fetch('/api/cart/items', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          variantId: product.variantId,
-          qty: 1,
-        }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        const totalQty = (data.cart?.items || []).reduce(
-          (acc: number, item: { qty: number }) => acc + item.qty,
-          0
-        );
-        clientStore.setCartCount(data.totalItems ?? (totalQty || clientStore.cartCount + 1));
-        toast(`Added "${product.name}" to your bag`, 'success');
+    void addToCartOptimistic({
+      productId: product.id,
+      productName: product.name,
+      variantId: product.variantId,
+      qty: 1,
+      redirectPath: `/${product.categorySlug}/${product.slug}`,
+      toast,
+      onOptimisticApplied: () => {
         setAddedIds((prev) => ({ ...prev, [product.id]: true }));
         setTimeout(() => {
           setAddedIds((prev) => ({ ...prev, [product.id]: false }));
-        }, 1500);
-      } else if (res.status === 401) {
-        clientStore.setAuth(false);
-        redirectToLogin(
-          {
-            type: 'cart',
-            variantId: product.variantId,
-            qty: 1,
-          },
-          `/${product.categorySlug}/${product.slug}`,
-          toast,
-          'Please log in to add items to your cart.'
-        );
-      } else {
-        const err = await res.json().catch(() => null);
-        toast(err?.error?.message || 'Could not add to cart', 'error');
-      }
-    } catch {
-      toast('Network error while adding to cart', 'error');
-    } finally {
-      setAddingId(null);
-    }
+        }, 1400);
+      },
+      onRollback: () => {
+        setAddedIds((prev) => ({ ...prev, [product.id]: false }));
+      },
+    });
   };
 
   const toggleWishlist = async (e: React.MouseEvent, product: FeaturedProductItem) => {
