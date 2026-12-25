@@ -181,6 +181,33 @@ export default function CheckoutPage() {
     }
   };
 
+  const handleDeleteAddress = async (id: string) => {
+    const previous = addresses;
+    const remaining = addresses.filter((a) => a.id !== id);
+    setAddresses(remaining);
+    if (selectedAddressId === id) {
+      setSelectedAddressId(remaining[0]?.id || '');
+      setCreatedOrder(null);
+      if (remaining.length === 0) {
+        setShowNewAddressForm(true);
+      }
+    }
+
+    try {
+      const res = await fetch(`/api/addresses/${id}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || data?.ok === false) {
+        setAddresses(previous);
+        toast(data?.error?.message || 'Failed to remove address', 'error');
+        return;
+      }
+      toast('Address removed.');
+    } catch {
+      setAddresses(previous);
+      toast('Failed to remove address', 'error');
+    }
+  };
+
   const handleCreateOrder = async (): Promise<any | null> => {
     if (!selectedAddressId) {
       toast('Please select or add a delivery address.', 'error');
@@ -535,9 +562,22 @@ export default function CheckoutPage() {
                     <span className="text-xs text-[var(--ink-muted)] block mt-1">
                       Phone: {a.phone}
                     </span>
-                    <span className="text-[11px] text-[var(--ink-muted)] block mt-1">
-                      Pin: {Number(a.latitude).toFixed(4)}, {Number(a.longitude).toFixed(4)}
-                    </span>
+                    <div className="pt-2 flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-[var(--ink-muted)]">
+                        Pin: {Number(a.latitude).toFixed(4)}, {Number(a.longitude).toFixed(4)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          void handleDeleteAddress(a.id);
+                        }}
+                        className="text-[11px] font-medium text-[var(--danger)] underline cursor-pointer bg-transparent border-0 p-0"
+                      >
+                        Remove
+                      </button>
+                    </div>
                   </label>
                 ))}
               </div>

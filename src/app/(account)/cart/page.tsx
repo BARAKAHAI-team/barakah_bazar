@@ -36,29 +36,92 @@ export default function CartPage() {
     fetchCart();
   }, []);
 
+  const recalcCartState = (nextItems: any[]) => {
+    const subtotalPaise = nextItems.reduce(
+      (sum, it) => sum + (Number(it.unitPricePaise) || 0) * (Number(it.qty) || 0),
+      0
+    );
+    const totalItems = nextItems.reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
+    const hasIssues = nextItems.some(
+      (it) => it.unavailable || (typeof it.available === 'number' && it.available < it.qty)
+    );
+    return {
+      items: nextItems,
+      subtotalPaise,
+      totalItems,
+      canCheckout: !hasIssues && nextItems.length > 0,
+    };
+  };
+
   const handleUpdateQty = async (itemId: string, newQty: number) => {
+    const snapshot = cartData;
+    if (snapshot?.items) {
+      const nextItems = snapshot.items.map((it: any) =>
+        it.id === itemId
+          ? {
+              ...it,
+              qty: newQty,
+              short: typeof it.available === 'number' ? it.available < newQty : it.short,
+            }
+          : it
+      );
+      const nextCart = { ...snapshot, ...recalcCartState(nextItems) };
+      setCartData(nextCart);
+      clientStore.setCartCount(nextCart.totalItems);
+    }
+
     try {
       const res = await fetch(`/api/cart/items/${itemId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ qty: newQty }),
       });
-      const data = await res.json();
-      if (data.capped) {
-        toast(`Quantity capped to available stock (${data.qty})`, 'info');
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        if (snapshot) {
+          setCartData(snapshot);
+          clientStore.setCartCount(snapshot.totalItems || 0);
+        }
+        toast(data?.error?.message || 'Failed to update quantity', 'error');
+        return;
       }
-      fetchCart();
+      if (data?.capped) {
+        toast(`Quantity capped to available stock (${data.qty})`, 'info');
+        fetchCart();
+      }
     } catch {
+      if (snapshot) {
+        setCartData(snapshot);
+        clientStore.setCartCount(snapshot.totalItems || 0);
+      }
       toast('Failed to update quantity', 'error');
     }
   };
 
   const handleRemove = async (itemId: string) => {
+    const snapshot = cartData;
+    if (snapshot?.items) {
+      const nextItems = snapshot.items.filter((it: any) => it.id !== itemId);
+      const nextCart = { ...snapshot, ...recalcCartState(nextItems) };
+      setCartData(nextCart);
+      clientStore.setCartCount(nextCart.totalItems);
+    }
+    toast('Item removed from cart.');
+
     try {
-      await fetch(`/api/cart/items/${itemId}`, { method: 'DELETE' });
-      toast('Item removed from cart.');
-      fetchCart();
+      const res = await fetch(`/api/cart/items/${itemId}`, { method: 'DELETE' });
+      if (!res.ok) {
+        if (snapshot) {
+          setCartData(snapshot);
+          clientStore.setCartCount(snapshot.totalItems || 0);
+        }
+        toast('Failed to remove item', 'error');
+      }
     } catch {
+      if (snapshot) {
+        setCartData(snapshot);
+        clientStore.setCartCount(snapshot.totalItems || 0);
+      }
       toast('Failed to remove item', 'error');
     }
   };

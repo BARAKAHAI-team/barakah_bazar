@@ -48,7 +48,9 @@ export async function GET(req: NextRequest) {
             )
           )
         `)
-        .eq('user_id', session.userId);
+        .eq('user_id', session.userId)
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true });
 
       if (!error && data && (data.length > 0 || (memoryCart.get(session.userId) || []).length === 0)) {
         let subtotalPaise = 0;

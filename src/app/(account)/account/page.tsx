@@ -109,11 +109,19 @@ export default function AccountPage() {
   };
 
   const handleDeleteAddress = async (id: string) => {
+    const previous = addresses;
+    setAddresses((prev) => prev.filter((a) => a.id !== id));
     try {
-      await fetch(`/api/addresses/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/addresses/${id}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || data?.ok === false) {
+        setAddresses(previous);
+        toast(data?.error?.message || 'Failed to delete address', 'error');
+        return;
+      }
       toast('Address removed.');
-      fetchProfile();
     } catch {
+      setAddresses(previous);
       toast('Failed to delete address', 'error');
     }
   };
