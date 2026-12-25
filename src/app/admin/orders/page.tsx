@@ -86,6 +86,10 @@ export default function AdminOrdersPage() {
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [dispatchingId, setDispatchingId] = useState<string | null>(null);
+  const [chargeShadowfaxFee, setChargeShadowfaxFee] = useState(true);
+  const [freeAboveInput, setFreeAboveInput] = useState('');
+  const [savingShipping, setSavingShipping] = useState(false);
+  const [shippingFeedback, setShippingFeedback] = useState<string | null>(null);
 
   const fetchOrders = async () => {
     setLoading(true);
@@ -121,6 +125,53 @@ export default function AdminOrdersPage() {
   useEffect(() => {
     fetchOrders();
   }, [statusFilter]);
+
+  useEffect(() => {
+    fetch('/api/admin/shipping-settings')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.ok && data.settings) {
+          setChargeShadowfaxFee(Boolean(data.settings.chargeShadowfaxFee));
+          setFreeAboveInput(
+            data.settings.freeAboveRupees ? String(data.settings.freeAboveRupees) : ''
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const saveShippingSettings = async (nextChargeFee: boolean, nextFreeAbove: number | null) => {
+    setSavingShipping(true);
+    setShippingFeedback(null);
+    try {
+      const res = await fetch('/api/admin/shipping-settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          chargeShadowfaxFee: nextChargeFee,
+          freeAboveRupees: nextFreeAbove,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok && data.settings) {
+        setChargeShadowfaxFee(Boolean(data.settings.chargeShadowfaxFee));
+        setFreeAboveInput(
+          data.settings.freeAboveRupees ? String(data.settings.freeAboveRupees) : ''
+        );
+        setShippingFeedback(
+          data.settings.chargeShadowfaxFee
+            ? 'Shadowfax checkout charges enabled.'
+            : 'Shadowfax checkout charges waived (₹0 for checkout).'
+        );
+      } else {
+        setShippingFeedback(data?.error?.message || 'Could not update shipping settings.');
+      }
+    } catch {
+      setShippingFeedback('Network error updating shipping settings.');
+    } finally {
+      setSavingShipping(false);
+    }
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -250,6 +301,88 @@ export default function AdminOrdersPage() {
           <p className="text-xs sm:text-sm text-[#736B5E] mt-1 m-0">
             Track customer shipments, verify payment statuses, and manage deliveries.
           </p>
+        </div>
+      </div>
+
+      {/* Shadowfax Checkout Fee Toggle (useful for free-shipping promos or ₹1-₹5 payment tests) */}
+      <div className="bg-white p-4 rounded-xl border border-[#E8E2D5] shadow-xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-lg bg-[#0F3E2E]/10 text-[#0F3E2E] flex items-center justify-center shrink-0 mt-0.5">
+            <Truck size={18} />
+          </div>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <p className="text-sm font-semibold text-[#1E1C1A] m-0">
+                Checkout Shadowfax Delivery Fee
+              </p>
+              <span
+                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                  chargeShadowfaxFee
+                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                    : 'bg-amber-50 text-amber-800 border border-amber-200'
+                }`}
+              >
+                {chargeShadowfaxFee ? 'Active (Charged at Checkout)' : 'Waived (₹0 at Checkout)'}
+              </span>
+            </div>
+            <p className="text-xs text-[#736B5E] mt-0.5 m-0">
+              Temporarily waive Shadowfax delivery charges at checkout (e.g. for ₹5 live payment testing or promotions).
+              {shippingFeedback && (
+                <span className="ml-2 text-[#0F3E2E] font-medium">{shippingFeedback}</span>
+              )}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 bg-[#FAF8F4] border border-[#E8E2D5] rounded-lg px-2.5 py-1.5">
+            <span className="text-[11px] text-[#736B5E] whitespace-nowrap">Free above ₹</span>
+            <input
+              type="number"
+              min={0}
+              placeholder="Off"
+              value={freeAboveInput}
+              onChange={(e) => setFreeAboveInput(e.target.value)}
+              className="w-20 text-xs bg-white border border-[#E8E2D5] rounded px-2 py-1 text-[#1E1C1A] focus:outline-none focus:border-[#0F3E2E]"
+            />
+            <button
+              type="button"
+              disabled={savingShipping}
+              onClick={() => {
+                const parsed = Number(freeAboveInput);
+                saveShippingSettings(
+                  chargeShadowfaxFee,
+                  Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : null
+                );
+              }}
+              className="text-[11px] font-semibold px-2.5 py-1 rounded bg-[#1E1C1A] text-white hover:bg-[#0F3E2E] disabled:opacity-50"
+            >
+              Save
+            </button>
+          </div>
+
+          <button
+            type="button"
+            disabled={savingShipping}
+            onClick={() => {
+              const parsed = Number(freeAboveInput);
+              saveShippingSettings(
+                !chargeShadowfaxFee,
+                Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : null
+              );
+            }}
+            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 ${
+              chargeShadowfaxFee
+                ? 'bg-amber-600 hover:bg-amber-700 text-white'
+                : 'bg-[#0F3E2E] hover:bg-[#19533F] text-white'
+            }`}
+          >
+            {savingShipping
+              ? 'Saving...'
+              : chargeShadowfaxFee
+              ? 'Waive Shadowfax Fee (Set ₹0)'
+              : 'Re-enable Shadowfax Fee'}
+          </button>
         </div>
       </div>
 

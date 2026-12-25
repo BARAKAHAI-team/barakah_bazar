@@ -25,10 +25,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) 
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
 
   // Check if all variants are out of stock
-  const isSoldOut = product.variants.every((v) => v.stock === 0);
+  const isSoldOut =
+    product.variants.length === 0 ||
+    product.variants.every((v) => v.stock === 0);
 
   // Base primary variant
-  const primaryVariant = product.variants[0];
+  const primaryVariant = product.variants[0] || {
+    price_paise: 0,
+    compare_at_price_paise: null,
+    stock: 0,
+  };
   const isBridal = product.category_slug === 'bridal';
   const primaryImage = product.images?.[0]?.storage_path;
 

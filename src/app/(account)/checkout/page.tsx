@@ -60,6 +60,9 @@ export default function CheckoutPage() {
     shippingRatePaise?: number;
     gstPaise?: number;
     handlingFeePaise?: number;
+    quotedHandlingFeePaise?: number;
+    waived?: boolean;
+    waivedReason?: string | null;
     message: string;
   } | null>(null);
   const [checkingServiceability, setCheckingServiceability] = useState(false);
@@ -78,7 +81,10 @@ export default function CheckoutPage() {
 
     let cancelled = false;
     setCheckingServiceability(true);
-    fetch(`/api/shipping/shadowfax/quote?pincode=${encodeURIComponent(cleanPin)}`)
+    const subtotalQuery = cartData?.subtotalPaise || 0;
+    fetch(
+      `/api/shipping/shadowfax/quote?pincode=${encodeURIComponent(cleanPin)}&subtotalPaise=${subtotalQuery}`
+    )
       .then((res) => res.json())
       .then((data) => {
         if (!cancelled && data && typeof data.serviceable === 'boolean') {
@@ -95,7 +101,7 @@ export default function CheckoutPage() {
     return () => {
       cancelled = true;
     };
-  }, [activePincode]);
+  }, [activePincode, cartData?.subtotalPaise]);
 
   useEffect(() => {
     if (serviceability && (!serviceability.serviceable || !serviceability.cod)) {
@@ -777,20 +783,37 @@ export default function CheckoutPage() {
                     {serviceability.pickupPincode || '560068'} &rarr; {serviceability.pincode}
                     {serviceability.weightKg ? ` • ${serviceability.weightKg} kg` : ''}
                     {serviceability.zone ? ` • Zone ${serviceability.zone}` : ''}
-                    {typeof serviceability.shippingRatePaise === 'number' && typeof serviceability.gstPaise === 'number'
+                    {serviceability.waived
+                      ? ` • ${serviceability.waivedReason || 'Free delivery'}`
+                      : typeof serviceability.shippingRatePaise === 'number' &&
+                        typeof serviceability.gstPaise === 'number'
                       ? ` (${formatINR(serviceability.shippingRatePaise)} + ${formatINR(serviceability.gstPaise)} GST)`
                       : ''}
                   </span>
                 )}
               </div>
               <span className="tabular-nums font-medium text-[var(--ink)] shrink-0">
-                {checkingServiceability
-                  ? 'Calculating...'
-                  : handlingFeePaise > 0
-                  ? formatINR(handlingFeePaise)
-                  : activePincode
-                  ? 'Calculated at address'
-                  : 'Select address'}
+                {checkingServiceability ? (
+                  'Calculating...'
+                ) : serviceability?.serviceable &&
+                  serviceability?.waived &&
+                  handlingFeePaise === 0 ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    {typeof serviceability.quotedHandlingFeePaise === 'number' &&
+                      serviceability.quotedHandlingFeePaise > 0 && (
+                        <span className="line-through text-[var(--ink-muted)] opacity-60 text-xs">
+                          {formatINR(serviceability.quotedHandlingFeePaise)}
+                        </span>
+                      )}
+                    <span className="text-[var(--success)] font-semibold">FREE</span>
+                  </span>
+                ) : handlingFeePaise > 0 ? (
+                  formatINR(handlingFeePaise)
+                ) : activePincode ? (
+                  'Calculated at address'
+                ) : (
+                  'Select address'
+                )}
               </span>
             </div>
 

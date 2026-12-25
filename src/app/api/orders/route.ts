@@ -17,6 +17,10 @@ import {
   getOrderDeliveryQuote,
   getOrderHandlingFeePaise,
 } from '@/lib/shipping/shadowfax';
+import {
+  getShippingSettings,
+  resolveEffectiveHandlingFee,
+} from '@/lib/shipping/shipping-settings';
 
 export interface MemoryOrder {
   id: string;
@@ -326,12 +330,20 @@ export async function POST(req: NextRequest) {
       }))
     );
 
-    const deliveryQuote = await calculateShadowfaxDeliveryQuote({
-      destinationPincode: chosenAddress.pincode,
-      weightKg,
-      estimatedDaysHint: serviceability.estimatedDays,
+    const [deliveryQuote, shippingSettings] = await Promise.all([
+      calculateShadowfaxDeliveryQuote({
+        destinationPincode: chosenAddress.pincode,
+        weightKg,
+        estimatedDaysHint: serviceability.estimatedDays,
+      }),
+      getShippingSettings(),
+    ]);
+    const effectiveFee = resolveEffectiveHandlingFee({
+      quotedHandlingFeePaise: deliveryQuote.handlingFeePaise,
+      subtotalPaise,
+      settings: shippingSettings,
     });
-    const handlingFeePaise = deliveryQuote.handlingFeePaise;
+    const handlingFeePaise = effectiveFee.handlingFeePaise;
     const totalPaise = subtotalPaise + handlingFeePaise;
 
     const initialOrderStatus = isCod ? 'CONFIRMED' : 'PENDING_PAYMENT';
@@ -352,9 +364,12 @@ export async function POST(req: NextRequest) {
         destination_pincode: deliveryQuote.destinationPincode,
         weight_kg: deliveryQuote.weightKg,
         zone: deliveryQuote.zone,
-        shipping_rate_paise: deliveryQuote.shippingRatePaise,
-        gst_paise: deliveryQuote.gstPaise,
+        shipping_rate_paise: effectiveFee.waived ? 0 : deliveryQuote.shippingRatePaise,
+        gst_paise: effectiveFee.waived ? 0 : deliveryQuote.gstPaise,
         handling_fee_paise: handlingFeePaise,
+        quoted_handling_fee_paise: deliveryQuote.handlingFeePaise,
+        waived: effectiveFee.waived,
+        waived_reason: effectiveFee.reason,
         estimated_days: deliveryQuote.estimatedDays,
         mode: deliveryQuote.mode,
       },

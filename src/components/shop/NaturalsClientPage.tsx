@@ -255,8 +255,10 @@ export const NaturalsClientPage: React.FC<NaturalsClientPageProps> = ({ category
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
             {filteredProducts.map((product) => {
-              const primaryVariant = product.variants[0] || { price_paise: 0, stock: 0 };
-              const isSoldOut = product.variants.every((v) => v.stock === 0);
+              const primaryVariant = product.variants[0] || { price_paise: 0, compare_at_price_paise: null, stock: 0 };
+              const isSoldOut =
+                product.variants.length === 0 ||
+                product.variants.every((v) => v.stock === 0);
               const primaryImage = getProductImage(product);
               const isWishlisted = !!wishlistedIds[product.id];
               const isAdding = addingId === product.id;

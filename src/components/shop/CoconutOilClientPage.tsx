@@ -88,9 +88,9 @@ export const CoconutOilClientPage: React.FC<CoconutOilClientPageProps> = ({ cate
 
     // Sort
     if (sortBy === 'price_asc') {
-      result.sort((a, b) => a.variants[0].price_paise - b.variants[0].price_paise);
+      result.sort((a, b) => (a.variants[0]?.price_paise || 0) - (b.variants[0]?.price_paise || 0));
     } else if (sortBy === 'price_desc') {
-      result.sort((a, b) => b.variants[0].price_paise - a.variants[0].price_paise);
+      result.sort((a, b) => (b.variants[0]?.price_paise || 0) - (a.variants[0]?.price_paise || 0));
     } else if (sortBy === 'rating') {
       result.sort((a, b) => (b.rating?.avg_rating || 0) - (a.rating?.avg_rating || 0));
     }
@@ -253,8 +253,14 @@ export const CoconutOilClientPage: React.FC<CoconutOilClientPageProps> = ({ cate
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-6">
             {filteredProducts.map((product) => {
               const primaryImage = getProductImage(product);
-              const primaryVariant = product.variants[0];
-              const isSoldOut = product.variants.every((v) => v.stock === 0);
+              const primaryVariant = product.variants[0] || {
+                price_paise: 0,
+                compare_at_price_paise: null,
+                stock: 0,
+              };
+              const isSoldOut =
+                product.variants.length === 0 ||
+                product.variants.every((v) => v.stock === 0);
               const hasMultipleVariants = product.variants.length > 1;
 
               const isAdding = addingId === product.id;

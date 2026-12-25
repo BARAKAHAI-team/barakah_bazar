@@ -8,6 +8,10 @@ import {
   estimateCartWeightKg,
   WeightLineInput,
 } from '@/lib/shipping/shadowfax';
+import {
+  getShippingSettings,
+  resolveEffectiveHandlingFee,
+} from '@/lib/shipping/shipping-settings';
 
 function getSessionUser(req: NextRequest) {
   const cookie = req.cookies.get('bz_session');
@@ -19,31 +23,42 @@ function getSessionUser(req: NextRequest) {
   }
 }
 
-async function resolveCartWeightLines(userId: string): Promise<WeightLineInput[]> {
+async function resolveCartQuoteInputs(userId: string): Promise<{
+  lines: WeightLineInput[];
+  subtotalPaise: number;
+}> {
   try {
     if (process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.NEXT_PUBLIC_SUPABASE_URL) {
       const supabase = createAdminClient() as any;
       const { data } = await supabase
         .from('cart_items')
-        .select('qty, product_variants(label, net_quantity, net_unit)')
+        .select('qty, product_variants(label, net_quantity, net_unit, price_paise)')
         .eq('user_id', userId);
 
       if (Array.isArray(data) && data.length > 0) {
-        return data.map((row: any) => ({
-          qty: row.qty,
-          net_quantity: row.product_variants?.net_quantity ?? null,
-          net_unit: row.product_variants?.net_unit ?? null,
-          variant_label: row.product_variants?.label ?? null,
-        }));
+        let subtotalPaise = 0;
+        const lines = data.map((row: any) => {
+          const price = Number(row.product_variants?.price_paise || 0);
+          subtotalPaise += price * Number(row.qty || 1);
+          return {
+            qty: row.qty,
+            net_quantity: row.product_variants?.net_quantity ?? null,
+            net_unit: row.product_variants?.net_unit ?? null,
+            variant_label: row.product_variants?.label ?? null,
+          };
+        });
+        return { lines, subtotalPaise };
       }
     }
   } catch {}
 
   const memLines = memoryCart.get(userId) || [];
-  return memLines.map((it) => {
+  let subtotalPaise = 0;
+  const lines = memLines.map((it) => {
     for (const p of SEED_PRODUCTS) {
       const v = p.variants.find((varItem) => varItem.id === it.variantId);
       if (v) {
+        subtotalPaise += Number(v.price_paise || 0) * Number(it.qty || 1);
         return {
           qty: it.qty,
           net_quantity: v.net_quantity,
@@ -54,6 +69,7 @@ async function resolveCartWeightLines(userId: string): Promise<WeightLineInput[]
     }
     return { qty: it.qty };
   });
+  return { lines, subtotalPaise };
 }
 
 export async function GET(req: NextRequest) {
@@ -74,20 +90,33 @@ export async function GET(req: NextRequest) {
 
   const session = getSessionUser(req);
   let weightKg = Number(req.nextUrl.searchParams.get('weightKg')) || 0;
+  let subtotalPaise = Number(req.nextUrl.searchParams.get('subtotalPaise')) || 0;
   if (session?.userId) {
-    const lines = await resolveCartWeightLines(session.userId);
-    if (lines.length > 0) {
-      weightKg = estimateCartWeightKg(lines);
+    const cartInputs = await resolveCartQuoteInputs(session.userId);
+    if (cartInputs.lines.length > 0) {
+      weightKg = estimateCartWeightKg(cartInputs.lines);
+    }
+    if (cartInputs.subtotalPaise > 0) {
+      subtotalPaise = cartInputs.subtotalPaise;
     }
   }
   if (!weightKg || weightKg <= 0) {
     weightKg = 0.5;
   }
 
-  const quote = await calculateShadowfaxDeliveryQuote({
-    destinationPincode: serviceability.pincode,
-    weightKg,
-    estimatedDaysHint: serviceability.estimatedDays,
+  const [quote, shippingSettings] = await Promise.all([
+    calculateShadowfaxDeliveryQuote({
+      destinationPincode: serviceability.pincode,
+      weightKg,
+      estimatedDaysHint: serviceability.estimatedDays,
+    }),
+    getShippingSettings(),
+  ]);
+
+  const effectiveFee = resolveEffectiveHandlingFee({
+    quotedHandlingFeePaise: quote.handlingFeePaise,
+    subtotalPaise,
+    settings: shippingSettings,
   });
 
   return NextResponse.json({
@@ -100,9 +129,13 @@ export async function GET(req: NextRequest) {
     estimatedDays: quote.estimatedDays || serviceability.estimatedDays,
     weightKg: quote.weightKg,
     zone: quote.zone,
-    shippingRatePaise: serviceability.serviceable ? quote.shippingRatePaise : 0,
-    gstPaise: serviceability.serviceable ? quote.gstPaise : 0,
-    handlingFeePaise: serviceability.serviceable ? quote.handlingFeePaise : 0,
+    shippingRatePaise:
+      serviceability.serviceable && !effectiveFee.waived ? quote.shippingRatePaise : 0,
+    gstPaise: serviceability.serviceable && !effectiveFee.waived ? quote.gstPaise : 0,
+    handlingFeePaise: serviceability.serviceable ? effectiveFee.handlingFeePaise : 0,
+    quotedHandlingFeePaise: serviceability.serviceable ? quote.handlingFeePaise : 0,
+    waived: serviceability.serviceable ? effectiveFee.waived : false,
+    waivedReason: serviceability.serviceable ? effectiveFee.reason : null,
     mode: quote.mode,
     message: serviceability.serviceable
       ? `${serviceability.message}`
