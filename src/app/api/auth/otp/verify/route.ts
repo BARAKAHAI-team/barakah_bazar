@@ -1,3 +1,4 @@
+import { issueJournalProof, proofCookie, proofLifetime } from '@/lib/journal/session-proof';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { normalizeIndianPhone } from '@/lib/auth/phone';
@@ -223,6 +224,15 @@ export async function POST(req: NextRequest) {
       sameSite: 'lax',
       path: '/',
       maxAge: 60 * 60 * 24 * 30, // 30 days
+    });
+
+    const proof = issueJournalProof({ userId, phone: normalizedPhone, role });
+    response.cookies.set(proofCookie, proof ?? '', {
+      httpOnly: true,
+      secure: isSecure,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: proof ? proofLifetime : 0,
     });
 
     // Non-sensitive client indicator cookie so client guards know a session exists before /api/me finishes

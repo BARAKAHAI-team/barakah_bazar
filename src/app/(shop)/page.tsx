@@ -1,3 +1,4 @@
+import { JournalHighlights } from '@/components/journal/home';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import clsx from 'clsx';
@@ -204,6 +205,8 @@ export default async function LandingPage() {
 
       {/* 4. FEATURED PRODUCTS: 2 Rows of High-End Boutique Product Cards */}
       <FeaturedProductsSection initialProducts={featuredProducts} categories={categories} />
+
+      <JournalHighlights />
 
       {/* 5. WHY BARAKAH BAZAR: Heritage, Craftsmanship & Values */}
       <WhyBarakahSection />

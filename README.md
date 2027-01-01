@@ -1,5 +1,7 @@
 # Barakah Bazaar
 
+See [Journal setup and publishing](JOURNAL.md) for the storefront, admin editor, Supabase migration, direct Cloudinary photo uploads and release checks.
+
 A customer-facing e-commerce storefront (India, INR, English, mobile-first) built with Next.js (App Router), Tailwind CSS, Supabase (Postgres, Auth, Storage, RLS), and Razorpay.
 
 The store features three distinct product categories:

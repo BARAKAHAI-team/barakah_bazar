@@ -107,6 +107,12 @@ export const Footer: React.FC = () => {
               </li>
             ))}
             <li>
+              <Link href="/journal" className="text-[#4D4233] hover:text-[#B8892D] transition-colors no-underline flex items-center justify-between group/link py-0.5">
+                <span>Barakah Journal</span>
+                <ArrowUpRight size={13} className="text-[#968974] group-hover/link:text-[#B8892D] transition-colors" />
+              </Link>
+            </li>
+            <li>
               <Link
                 href="/#why-barakah"
                 className="text-[#4D4233] hover:text-[#B8892D] transition-colors no-underline flex items-center justify-between group/link py-0.5"

@@ -169,8 +169,16 @@ export async function getAdminCategoryById(idOrSlug: string): Promise<CatalogCat
   return inMemoryCategories.find((c) => c.id === idOrSlug || c.slug === idOrSlug) || null;
 }
 
+// The static Journal path takes precedence over the dynamic category route.
+function checkJournalPath(slug: unknown) {
+  if (typeof slug === 'string' && slug.trim().toLowerCase() === 'journal') {
+    throw new Error('This URL is used by the journal. Choose a different collection slug.');
+  }
+}
+
 export async function createAdminCategory(data: any): Promise<CatalogCategory> {
   const slug = (data.slug || data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')).replace(/(^-|-$)/g, '');
+  checkJournalPath(slug);
   const id = data.id && UUID_REGEX.test(data.id) ? data.id : crypto.randomUUID();
 
   const newCat: CatalogCategory = {
@@ -226,6 +234,7 @@ export async function createAdminCategory(data: any): Promise<CatalogCategory> {
 }
 
 export async function updateAdminCategory(idOrSlug: string, updateData: any): Promise<CatalogCategory | null> {
+  checkJournalPath(updateData.slug);
   if (hasSupabaseAdmin()) {
     const existing = await getAdminCategoryById(idOrSlug);
     if (!existing) return null;

@@ -6,9 +6,52 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[];
 
+// Journal tables share UUID and timestamp defaults. All application calls use the RPCs below.
+type JournalRow = { id: string; created_at: string; updated_at: string };
+type JournalTable<Fields, RequiredKeys extends keyof Fields = keyof Fields> = {
+  Row: JournalRow & Fields;
+  Insert: Pick<Fields, RequiredKeys> & Partial<JournalRow & Fields>;
+  Update: Partial<JournalRow & Fields>;
+  Relationships: [];
+};
+type JournalTopic = { name: string; slug: string };
+type JournalPost = {
+  title: string;
+  slug: string;
+  kind: 'blog' | 'news';
+  category_id: string | null;
+  author: string;
+  excerpt: string;
+  body: Json;
+  minutes: number;
+  cover_url: string | null;
+  cover_alt: string;
+  cover_caption: string;
+  cover_focus: 'top' | 'center' | 'bottom';
+  seo_title: string;
+  seo_description: string;
+  featured: boolean;
+  comments_enabled: boolean;
+  status: 'draft' | 'published' | 'scheduled';
+  publish_at: string | null;
+  version: number;
+};
+
 export interface Database {
   public: {
     Tables: {
+      journal_categories: JournalTable<JournalTopic>;
+      journal_tags: JournalTable<JournalTopic>;
+      journal_media: JournalTable<{ url: string; object_key: string; width: number; height: number }>;
+      journal_posts: JournalTable<JournalPost,
+        'title' | 'slug' | 'kind' | 'author' | 'excerpt' | 'body' | 'minutes' | 'cover_focus' | 'status'>;
+      journal_post_tags: JournalTable<{ post_id: string; tag_id: string }>;
+      journal_post_media: JournalTable<{ post_id: string; media_id: string }>;
+      journal_comments: JournalTable<{
+        post_id: string; user_id: string | null; name: string; message: string;
+        status: 'pending' | 'approved' | 'rejected';
+      }, 'post_id' | 'name' | 'message'>;
+      journal_audit: JournalTable<{ actor: string | null; action: string; record_id: string }, 'action' | 'record_id'>;
       categories: {
         Row: {
           id: string;
@@ -747,6 +790,12 @@ export interface Database {
       };
     };
     Views: {
+      journal_cards: {
+        Row: Omit<JournalRow & JournalPost, 'body' | 'created_at' | 'seo_title' | 'seo_description'> & {
+          category: Json; tags: Json; comment_count: number;
+        };
+        Relationships: [];
+      };
       public_reviews: {
         Row: {
           id: string;
@@ -768,6 +817,15 @@ export interface Database {
       };
     };
     Functions: {
+      journal_save_post: { Args: { data: Json }; Returns: string };
+      journal_admin: { Args: { payload: Json }; Returns: boolean };
+      journal_list: { Args: { payload: Json }; Returns: Json };
+      journal_post: { Args: { payload: Json }; Returns: Json };
+      journal_topics: { Args: { payload: Json }; Returns: Json };
+      journal_comments: { Args: { payload: Json }; Returns: Json };
+      journal_comment: { Args: { payload: Json }; Returns: Json };
+      journal_sitemap: { Args: { payload: Json }; Returns: Json };
+      journal_write: { Args: { payload: Json }; Returns: Json };
       next_order_number: {
         Args: Record<PropertyKey, never>;
         Returns: string;

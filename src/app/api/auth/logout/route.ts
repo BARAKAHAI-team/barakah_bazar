@@ -1,3 +1,4 @@
+import { proofCookie } from '@/lib/journal/session-proof';
 import { NextResponse } from 'next/server';
 
 export async function POST() {
@@ -12,5 +13,6 @@ export async function POST() {
     path: '/',
     maxAge: 0,
   });
+  response.cookies.set(proofCookie, '', { httpOnly: true, path: '/', maxAge: 0 });
   return response;
 }

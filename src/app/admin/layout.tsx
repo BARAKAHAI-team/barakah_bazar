@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
+  BookOpen,
   Package,
   Layers,
   Megaphone,
@@ -28,6 +29,7 @@ const ADMIN_NAV = [
   { href: '/admin/users', label: 'Customers & Users', icon: Users },
   { href: '/admin/coupons', label: 'Coupons & Promos', icon: Ticket },
   { href: '/admin/banners', label: 'Sale Banners', icon: Megaphone },
+  { href: '/admin/journal', label: 'Journal', icon: BookOpen },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
@@ -68,7 +70,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
       {/* Sidebar: Desktop */}
       <aside
-        className={`fixed md:sticky top-0 left-0 h-screen w-64 bg-[#0F3E2E] text-[#F9F6EE] flex flex-col justify-between z-40 transition-transform duration-300 shadow-xl ${
+        className={`fixed md:sticky top-0 left-0 h-screen w-64 overflow-y-auto shrink-0 bg-[#0F3E2E] text-[#F9F6EE] flex flex-col justify-between z-40 transition-transform duration-300 shadow-xl ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
         }`}
       >
