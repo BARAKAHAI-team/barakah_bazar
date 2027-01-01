@@ -4,7 +4,9 @@
 -- Instructions:
 -- 1. Open your Supabase Project Dashboard -> SQL Editor.
 -- 2. Create a new query, paste this entire file, and click "Run".
--- 3. This script will:
+-- 3. After this base setup, run migrations/20270102000001_journal_cloudinary.sql once for Journal.
+--    Existing stores should run only the new migration.
+-- This base script will:
 --    - Enable necessary extensions
 --    - Create all tables with strict constraints, triggers, and indexes
 --    - Create views (public_reviews, product_rating_summary)

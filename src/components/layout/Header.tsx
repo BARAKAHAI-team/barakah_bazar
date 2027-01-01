@@ -402,6 +402,7 @@ export const Header: React.FC = () => {
   const isLandingPage = pathname === '/';
   const isStaticOrUtilityPage = [
     '/about',
+    '/journal',
     '/contact',
     '/login',
     '/account',
@@ -521,7 +522,10 @@ export const Header: React.FC = () => {
 
         {/* Center: Dynamic Navigation (Landing & Info vs Category / Collection Mode) */}
         <nav aria-label="Main navigation" className={clsx(
-          'hidden items-center gap-3 xl:gap-5 2xl:gap-8',
+          'hidden items-center',
+          isCategoryPage
+            ? 'min-w-0 flex-wrap justify-center gap-y-1 gap-x-3 xl:gap-x-4 2xl:gap-x-6'
+            : 'gap-3 xl:gap-5 2xl:gap-8',
           useCompactMenu ? 'xl:flex' : 'lg:flex'
         )} suppressHydrationWarning>
           {isCategoryPage ? (
@@ -780,6 +784,17 @@ export const Header: React.FC = () => {
               </Link>
             </>
           )}
+          <Link
+            href="/journal"
+            className={clsx(
+              'font-sans text-[11px] font-bold tracking-[1.6px] uppercase transition-colors no-underline relative py-1 group/nav',
+              pathname.startsWith('/journal')
+                ? 'text-[#966817] border-b-2 border-[#b98725]'
+                : 'text-[#241F17] hover:text-[#b98725]'
+            )}
+          >
+            Journal
+          </Link>
         </nav>
 
         {/* Right: Search Pill & Interactive Circular Action Pills */}
@@ -789,7 +804,8 @@ export const Header: React.FC = () => {
             <form onSubmit={handleSearchSubmit} className="relative">
               <div
                 className={clsx(
-                  'relative flex items-center w-44 lg:w-36 xl:w-56 h-[38px] rounded-full border transition-[background-color,border-color,box-shadow] duration-300',
+                  'relative flex items-center w-44 h-[38px] rounded-full border transition-[background-color,border-color,box-shadow] duration-300',
+                  isCategoryPage ? 'lg:w-32 xl:w-44 2xl:w-56' : 'lg:w-36 xl:w-56',
                   searchFocused
                     ? 'bg-white border-[#b98725] shadow-[0_4px_20px_rgba(185,135,37,0.14)] ring-1 ring-[#b98725]/30'
                     : 'bg-[#FAF7F2]/90 border-[#EADFC8] hover:border-[#b98725]/60 hover:bg-white shadow-2xs'
@@ -1113,6 +1129,14 @@ export const Header: React.FC = () => {
 
             <div className="border-t border-[#EADFC8]/40 my-2" />
 
+            <Link
+              href="/journal"
+              onClick={() => setMobileMenuOpen(false)}
+              className="p-3 text-sm text-[var(--ink)] hover:bg-[var(--surface-subtle)] font-medium no-underline flex items-center justify-between rounded-[4px]"
+            >
+              <span>Journal</span>
+              <ChevronRight size={15} className="text-[var(--ink-muted)]" />
+            </Link>
             <Link
               href="/about"
               onClick={() => setMobileMenuOpen(false)}

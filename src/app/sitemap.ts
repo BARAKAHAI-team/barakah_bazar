@@ -1,3 +1,4 @@
+import { journal } from '@/lib/journal/server';
 import { MetadataRoute } from 'next';
 import { getAllCategories, listCategoryProducts } from '@/lib/catalog/data';
 
@@ -5,7 +6,10 @@ export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000';
-  const categories = await getAllCategories(true);
+  const [categories, stories] = await Promise.all([
+    getAllCategories(true),
+    journal('sitemap').catch(() => []),
+  ]);
 
   const staticRoutes: MetadataRoute.Sitemap = [
     {
@@ -73,5 +77,14 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       }))
   );
 
-  return [...staticRoutes, ...productRoutes];
+  const journalRoutes: MetadataRoute.Sitemap = [
+    { url: siteUrl + '/journal', changeFrequency: 'daily', priority: 0.7 },
+    ...stories.map((story) => ({
+      url: siteUrl + '/journal/' + story.slug,
+      lastModified: new Date(story.updated_at),
+      changeFrequency: 'weekly' as const,
+      priority: 0.6,
+    })),
+  ];
+  return [...staticRoutes, ...productRoutes, ...journalRoutes];
 }
